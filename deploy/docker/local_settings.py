@@ -44,3 +44,6 @@ DEBUG = os.getenv('DEBUG', 'False') == 'True'
 
 # gunicorn sits behind nginx on 127.0.0.1
 TRUSTED_PROXIES = ["127.0.0.1"]
+
+# 思い出アルバム: 日本時間で表示する
+TIME_ZONE = os.getenv('TIME_ZONE', 'Asia/Tokyo')

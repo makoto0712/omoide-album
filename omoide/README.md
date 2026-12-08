@@ -1,0 +1,141 @@
+# 思い出アルバム拡張（omoide）
+
+MediaCMS に追加した機能の説明です。
+
+1. 撮影場所（GPS）と撮影日時をデータベースに保存し、元ファイルからはメタデータを削除する
+2. 撮影マップ（`/map`）、タイムライン（`/timeline`）、各投稿ページへの撮影日時と地図の表示
+3. 外部サービス（マイクロサービス）向けに、読み取り専用の公開 API を提供する
+
+## 1. 撮影場所・日時の保存とメタデータの削除
+
+投稿されると、サムネイルを作ったり動画を変換したりする前に、次の順で処理します。
+
+1. 元ファイルから撮影場所（緯度・経度・高度）と撮影日時を読み取り、`MediaLocation` テーブルに保存します。
+   - 写真：EXIF の GPS 情報と `DateTimeOriginal`。時差（`OffsetTimeOriginal`）が無い場合はサイトの時間帯とみなします。
+   - 動画：`com.apple.quicktime.location.ISO6709` または `location` タグ。撮影日時は `com.apple.quicktime.creationdate`（時差付き）を優先し、無ければ `creation_time` を使います。
+2. 元ファイルからメタデータを削除します（下の表）。ダウンロードされたファイルには何も残りません。
+
+撮影場所と撮影日時は**正確な値のまま公開**します（運営方針）。管理画面の「撮影場所・日時」から、投稿ごとに修正や削除ができます。管理画面で直したものは「手入力」として扱い、元ファイルの再読み取りで上書きされません。
+
+元ファイルの処理内容：
+
+| 種類 | 処理 |
+|---|---|
+| JPEG / PNG / WebP | EXIF（GPS、端末名、撮影日時など）、XMP、コメントを削除します。色プロファイルは残します。向き情報が付いた写真は、画素を実際に回転させてから保存します。そうしないと MediaCMS のサムネイルが横倒しになります。 |
+| GIF / BMP | 位置情報を持たない形式なので、そのまま保存します。 |
+| 動画 | 再変換はせず、ffmpeg のコピーモード（`-c copy`）でメタデータとチャプターを削除します。回転情報は残します。 |
+| 上記以外の画像（HEIC、TIFF など） | 削除できないので、**その投稿を非公開にします**。ログには `omoide:` で始まる警告が残ります。 |
+
+- 投稿済みのファイルをまとめて処理するコマンド：
+  `docker compose exec web python manage.py strip_existing_metadata`（`--dry-run` を付けると対象の確認だけ）
+- 機能を止めたいときは、設定に `OMOIDE_STRIP_METADATA = False` を書きます。
+
+## 2. 撮影マップ・タイムライン・投稿ページ
+
+| ページ | 内容 |
+|---|---|
+| `/map` | 撮影場所のある公開投稿を地図にピンで表示します（写真は青、動画は赤）。`?category=` でイベントを絞り込み、`?focus={id}` で特定の投稿を開いた状態にできます。 |
+| `/timeline` | 撮影日時の順に、日付ごとに並べます。イベント、期間、並び順で絞り込めます。撮影日時が無い投稿は、投稿日時で代用して表示します。 |
+| 各投稿ページ | タイトルの下に、撮影日時、その日のタイムラインへのリンク、撮影場所の小さな地図を表示します。 |
+
+サイドメニューに「撮影マップ」と「タイムライン」を追加しています（`templates/config/installation/contents.html`）。
+
+地図の部品（Leaflet 1.9.4）は `omoide/static/omoide/leaflet/` に同梱しています。背景の地図は、標準では OpenStreetMap のタイルを使います。アクセスが多くなったら、利用規約に沿って有料のタイル配信や自前の配信に切り替えてください。
+
+| 設定 | 既定値 |
+|---|---|
+| `OMOIDE_MAP_TILE_URL` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
+| `OMOIDE_MAP_TILE_ATTRIBUTION` | OpenStreetMap のクレジット表記 |
+| `OMOIDE_MAP_DEFAULT_CENTER` | `[35.681, 139.767, 11]`（投稿が無いときの初期表示） |
+| `OMOIDE_CAPTURE_TIME_ZONE` | `TIME_ZONE`（時差の記録が無い写真の撮影日時の解釈に使う） |
+
+## 3. 公開 API（外部サービス向け）
+
+- 認証は不要で、読み取り専用です。CORS は `*` で許可しているので、ブラウザからもサーバーからも呼び出せます。
+- 返すのは、公開されていて承認済み、変換も完了した投稿だけです。限定公開（unlisted）の投稿は、ID を指定したときだけ取得できます。
+- 非公開、パスワード付き、権限制カテゴリの投稿は、存在しない扱い（404）になります。
+- URL はすべて完全な形（`https://…` から始まる形）で返します。基準になるのは `FRONTEND_HOST` の設定です。
+- レスポンスには `Cache-Control: public, max-age=60` を付けています。アクセス数の上限は1つの IP あたり 120回/分で、`OMOIDE_PUBLIC_API_RATE` で変更できます。
+
+### エンドポイント
+
+| メソッドとパス | 内容 |
+|---|---|
+| `GET /api/v1/public/media` | 公開投稿の一覧（新しい順） |
+| `GET /api/v1/public/media/{id}` | 投稿1件の詳細 |
+| `GET /api/v1/public/categories` | カテゴリの一覧 |
+| `GET /api/v1/public/geojson` | 撮影場所のある投稿を GeoJSON（FeatureCollection）で返します。最大2000件。地図表示向けです。 |
+| `GET /api/v1/public/oembed?url={ページURL}` | oEmbed 1.0（JSON） |
+
+一覧と GeoJSON で使えるパラメータ：
+
+| パラメータ | 内容 |
+|---|---|
+| `type` | `image` か `video` |
+| `category` / `tag` | カテゴリ名 / タグ名 |
+| `q` | タイトルの部分一致 |
+| `has_location=1` | 撮影場所のある投稿だけにする |
+| `from` / `to` | 撮影日の範囲（`YYYY-MM-DD`） |
+| `bbox` | 地図の表示範囲（`西の経度,南の緯度,東の経度,北の緯度`） |
+| `sort` | `captured`（撮影が古い順）、`-captured`（撮影が新しい順）。省略すると投稿が新しい順 |
+| `page` / `page_size` | ページ番号 / 1ページの件数（最大100、省略時は20。一覧のみ） |
+
+### レスポンスの例（動画）
+
+```json
+{
+  "id": "weIob0rwg",
+  "type": "video",
+  "title": "盆踊り",
+  "description": "",
+  "author": "taro",
+  "created_at": "2026-12-08T05:23:05+00:00",
+  "visibility": "public",
+  "categories": ["夏祭り2026"],
+  "tags": ["盆踊り"],
+  "page_url": "https://example.jp/view?m=weIob0rwg",
+  "embed_url": "https://example.jp/embed?m=weIob0rwg",
+  "embed_html": "<iframe src=\"https://example.jp/embed?m=weIob0rwg\" ...></iframe>",
+  "thumbnail_url": "https://example.jp/media/original/thumbnails/...jpg",
+  "poster_url": "https://example.jp/media/original/thumbnails/...jpg",
+  "original_url": "https://example.jp/media/original/user/...mov",
+  "captured_at": "2026-08-15T19:30:00+09:00",
+  "location": { "lat": 35.6718, "lng": 139.6956, "alt": 40.0 },
+  "video": {
+    "hls": "https://example.jp/media/hls/.../master.m3u8",
+    "mp4": { "720": "https://...mp4", "480": "https://...mp4", "360": "...", "240": "...", "144": "..." },
+    "duration": 5,
+    "height": 720
+  }
+}
+```
+
+写真の場合は `video` がありません。撮影日時や撮影場所が無い投稿では、`captured_at` や `location` が `null` になります。表示には `poster_url`（幅720px）か `thumbnail_url`（幅344px）を使ってください。
+
+### 使い方の例
+
+```bash
+# 「夏祭り2026」カテゴリの写真を取得する
+curl "https://example.jp/api/v1/public/media?type=image&category=夏祭り2026"
+```
+
+```js
+// ブラウザから一覧を取得して、サムネイルを並べる
+const res = await fetch("https://example.jp/api/v1/public/media?page_size=12");
+const { results } = await res.json();
+results.forEach(m => console.log(m.title, m.thumbnail_url, m.embed_html));
+```
+
+### 投稿など、書き込みが必要な場合
+
+書き込みには MediaCMS 標準の API（`/api/v1/media` など。仕様は `/swagger/` で確認できます）を使います。認証はトークンで行い、管理画面でサービス専用のユーザーを作ってトークンを発行してください。リクエストには `Authorization: Token <トークン>` ヘッダーを付けます。
+
+## MediaCMS 本体への変更点（アップデート時に確認する箇所）
+
+- `cms/settings.py`：`INSTALLED_APPS` に `omoide.apps.OmoideConfig` を追加
+- `cms/urls.py`：`include("omoide.urls")` を追加
+- `cms/settings.py`：`TEMPLATES` の context_processors に `omoide.context.processor` を追加
+- `files/models/media.py`：`media_init()` から `omoide.hooks.prepare_original()` を呼ぶ処理を追加（数行）
+- `templates/cms/media.html`：`{% include "omoide/media_location.html" %}` を追加
+- `templates/config/installation/contents.html`：サイドメニューに2項目を追加
+- `deploy/docker/local_settings.py`：`TIME_ZONE` を `Asia/Tokyo` に設定

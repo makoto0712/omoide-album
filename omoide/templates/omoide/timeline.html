@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block headtitle %}タイムライン - {{PORTAL_NAME}}{% endblock headtitle %}
+{% block topimports %}
+<style>
+.omoide-tl{padding:16px 20px;max-width:960px}
+.omoide-day{margin:24px 0 8px;font-size:18px;font-weight:700;border-bottom:2px solid #009933;padding-bottom:4px}
+.omoide-item{display:flex;gap:14px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #eee;position:relative}
+.omoide-time{width:56px;flex:none;font-variant-numeric:tabular-nums;color:#009933;font-weight:600;padding-top:2px}
+.omoide-thumb{width:200px;flex:none;border-radius:6px;overflow:hidden;background:#ddd;position:relative}
+.omoide-thumb img{width:100%;height:130px;object-fit:cover;display:block}
+.omoide-badge{position:absolute;left:6px;top:6px;background:#000a;color:#fff;font-size:11px;border-radius:3px;padding:1px 6px}
+.omoide-body .t{font-weight:600;font-size:15px;color:inherit;text-decoration:none}
+.omoide-body .m{color:#666;font-size:13px;margin-top:4px}
+.omoide-pager{display:flex;gap:16px;margin:20px 0}
+.omoide-tl select,.omoide-tl input{padding:6px 8px;border:1px solid #ccc;border-radius:4px;background:#fff}
+.omoide-tl .omoide-toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.omoide-tl button{padding:6px 14px;border:0;border-radius:4px;background:#009933;color:#fff;cursor:pointer}
+</style>
+{% endblock topimports %}
+{% block innercontent %}
+<div class="omoide-tl">
+  <h1 style="font-size:22px;margin:4px 0 12px">タイムライン</h1>
+  <form class="omoide-toolbar" method="get">
+    <label>イベント
+      <select name="category">
+        <option value="">すべて</option>
+        {% for c in categories %}<option value="{{ c.title }}" {% if c.title == selected %}selected{% endif %}>{{ c.title }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>期間 <input type="date" name="from" value="{{ request.GET.from }}"> 〜 <input type="date" name="to" value="{{ request.GET.to }}"></label>
+    <label>並び順
+      <select name="order"><option value="old" {% if order == "captured" %}selected{% endif %}>古い順</option><option value="new" {% if order == "-captured" %}selected{% endif %}>新しい順</option></select>
+    </label>
+    <button type="submit">表示</button>
+    <a href="/map{% if selected %}?category={{ selected|urlencode }}{% endif %}">地図で見る →</a>
+  </form>
+
+  {% for it in items %}
+    {% ifchanged it.day %}<div class="omoide-day">{{ it.day_label }}</div>{% endifchanged %}
+    <div class="omoide-item">
+      <div class="omoide-time">{{ it.when|date:"H:i" }}</div>
+      <a class="omoide-thumb" href="{{ it.media.get_absolute_url }}">
+        <img src="{{ it.media.thumbnail_url }}" alt="" loading="lazy">
+        <span class="omoide-badge">{% if it.media.media_type == "video" %}動画{% else %}写真{% endif %}</span>
+      </a>
+      <div class="omoide-body">
+        <a class="t" href="{{ it.media.get_absolute_url }}">{{ it.media.title }}</a>
+        <div class="m">
+          {{ it.media.user.username }}
+          {% for c in it.media.category.all %} ・ {{ c.title }}{% endfor %}
+          {% if it.estimated %} ・ <span title="撮影日時が記録されていないため投稿日時を表示">投稿日時</span>{% endif %}
+        </div>
+        {% if it.lat is not None %}
+        <div class="m">📍 <a href="/map?focus={{ it.media.friendly_token }}">地図で見る</a>
+          （<a href="https://www.openstreetmap.org/?mlat={{ it.lat }}&mlon={{ it.lng }}#map=17/{{ it.lat }}/{{ it.lng }}" target="_blank" rel="noopener">{{ it.lat|floatformat:5 }}, {{ it.lng|floatformat:5 }}</a>）</div>
+        {% endif %}
+      </div>
+    </div>
+  {% empty %}
+    <p>表示できる投稿がありません。</p>
+  {% endfor %}
+
+  <div class="omoide-pager">
+    {% if page.has_previous %}<a href="?{{ query }}{% if query %}&{% endif %}page={{ page.previous_page_number }}">← 前へ</a>{% endif %}
+    <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ query }}{% if query %}&{% endif %}page={{ page.next_page_number }}">次へ →</a>{% endif %}
+  </div>
+</div>
+{% endblock innercontent %}

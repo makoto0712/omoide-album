@@ -1,0 +1,27 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'omoide/leaflet/leaflet.css' %}">
+<script src="{% static 'omoide/leaflet/leaflet.js' %}"></script>
+{{ omoide_map|json_script:"omoide-map-settings" }}
+<script>
+window.omoideMap = function (el, opts) {
+  const cfg = JSON.parse(document.getElementById('omoide-map-settings').textContent);
+  const map = L.map(el, Object.assign({ scrollWheelZoom: true }, opts || {}));
+  L.tileLayer(cfg.tile_url, { maxZoom: 19, attribution: cfg.tile_attribution }).addTo(map);
+  map.setView([cfg.default_center[0], cfg.default_center[1]], cfg.default_center[2]);
+  return map;
+};
+window.omoideFormatTime = function (iso) {
+  if (!iso) return '';
+  const cfg = JSON.parse(document.getElementById('omoide-map-settings').textContent);
+  const d = new Date(iso);
+  return d.toLocaleString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: cfg.time_zone });
+};
+</script>
+<style>
+.omoide-popup{width:200px;font-family:inherit}.omoide-popup img{width:100%;border-radius:4px;display:block;margin-bottom:4px}
+.omoide-popup .t{font-weight:600}.omoide-popup .d{color:#666;font-size:12px}
+.omoide-toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.omoide-toolbar select,.omoide-toolbar input{padding:6px 8px;border:1px solid #ccc;border-radius:4px;background:#fff}
+.omoide-toolbar button{padding:6px 14px;border:0;border-radius:4px;background:#009933;color:#fff;cursor:pointer}
+.omoide-h1{font-size:22px;margin:4px 0 12px}
+</style>

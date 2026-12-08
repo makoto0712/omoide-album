@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block headtitle %}撮影マップ - {{PORTAL_NAME}}{% endblock headtitle %}
+{% block topimports %}{% include "omoide/_map_assets.html" %}{% endblock topimports %}
+{% block innercontent %}
+<div style="padding:16px 20px">
+  <h1 class="omoide-h1">撮影マップ</h1>
+  <form class="omoide-toolbar" method="get">
+    <label>イベント
+      <select name="category" onchange="this.form.submit()">
+        <option value="">すべて</option>
+        {% for c in categories %}<option value="{{ c.title }}" {% if c.title == selected %}selected{% endif %}>{{ c.title }}</option>{% endfor %}
+      </select>
+    </label>
+    <span id="omoide-count" style="color:#666"></span>
+    <a href="/timeline{% if selected %}?category={{ selected|urlencode }}{% endif %}">タイムラインで見る →</a>
+  </form>
+  <div id="omoide-map" style="height:calc(100vh - 200px);min-height:420px;border-radius:8px;overflow:hidden"></div>
+</div>
+<script>
+(function () {
+  const map = omoideMap('omoide-map');
+  const params = new URLSearchParams(location.search);
+  const api = new URL('/api/v1/public/geojson', location.origin);
+  if (params.get('category')) api.searchParams.set('category', params.get('category'));
+  fetch(api).then(r => r.json()).then(fc => {
+    document.getElementById('omoide-count').textContent = fc.features.length + ' 件';
+    if (!fc.features.length) return;
+    const layer = L.geoJSON(fc, {
+      pointToLayer: (f, latlng) => L.circleMarker(latlng, {
+        radius: 9, weight: 2, color: '#fff', fillOpacity: .9,
+        fillColor: f.properties.type === 'video' ? '#d9342b' : '#1e6fd9'
+      }),
+      onEachFeature: (f, l) => {
+        const p = f.properties, div = document.createElement('div');
+        div.className = 'omoide-popup';
+        const a = document.createElement('a'); a.href = p.page_url;
+        const img = document.createElement('img'); img.src = p.thumbnail_url; img.alt = '';
+        const t = document.createElement('div'); t.className = 't'; t.textContent = (p.type === 'video' ? '🎬 ' : '📷 ') + p.title;
+        const d = document.createElement('div'); d.className = 'd'; d.textContent = omoideFormatTime(p.captured_at);
+        a.append(img, t); div.append(a, d);
+        l.bindPopup(div);
+      }
+    }).addTo(map);
+    map.fitBounds(layer.getBounds(), { padding: [40, 40], maxZoom: 17 });
+    const focus = params.get('focus');
+    if (focus) layer.eachLayer(l => {
+      if (l.feature.properties.id === focus) { map.setView(l.getLatLng(), 17); l.openPopup(); }
+    });
+  });
+})();
+</script>
+{% endblock innercontent %}

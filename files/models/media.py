@@ -449,6 +449,14 @@ class Media(models.Model):
                 self.save(update_fields=["state", "listable"])
             return False
 
+        # omoide: 撮影場所・日時を保存してから、元ファイルのメタデータを削除する。
+        # 消せなければ非公開にする (fail closed)
+        from omoide.hooks import prepare_original
+
+        if not prepare_original(self):
+            self.state = "private"
+            self.save(update_fields=["state", "listable"])
+
         if self.media_type == "video":
             self.set_thumbnail(force=True)
             if settings.DO_NOT_TRANSCODE_VIDEO or getattr(self, "_do_not_transcode", False):

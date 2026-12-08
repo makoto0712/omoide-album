@@ -1,0 +1,58 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'omoide/leaflet/leaflet.css' %}">
+<script src="{% static 'omoide/leaflet/leaflet.js' %}"></script>
+{{ omoide_map|json_script:"omoide-map-settings" }}
+<style>
+.omoide-where{margin:12px 0 4px;padding:12px 14px;border:1px solid rgba(128,128,128,.25);border-radius:8px}
+.omoide-where .row{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:14px}
+.omoide-where .row a{color:#009933}
+.omoide-where .mini{height:220px;margin-top:10px;border-radius:6px;overflow:hidden}
+</style>
+<script>
+(function () {
+  const token = "{{ media|escapejs }}";
+  if (!token) return;
+  const cfg = JSON.parse(document.getElementById('omoide-map-settings').textContent);
+  function fmt(iso) {
+    return new Date(iso).toLocaleString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: cfg.time_zone });
+  }
+  function build(data) {
+    if (!data.captured_at && !data.location) return null;
+    const box = document.createElement('div'); box.className = 'omoide-where';
+    const row = document.createElement('div'); row.className = 'row';
+    if (data.captured_at) {
+      const s = document.createElement('span'); s.textContent = '🕒 撮影日時：' + fmt(data.captured_at);
+      const a = document.createElement('a'); a.href = '/timeline?from=' + data.captured_at.slice(0, 10) + '&to=' + data.captured_at.slice(0, 10);
+      a.textContent = 'この日のタイムライン';
+      row.append(s, a);
+    }
+    if (data.location) {
+      const a = document.createElement('a'); a.href = '/map?focus=' + encodeURIComponent(data.id); a.textContent = '📍 撮影マップで見る';
+      row.append(a);
+    }
+    box.append(row);
+    if (data.location) {
+      const mini = document.createElement('div'); mini.className = 'mini'; box.append(mini);
+      box._draw = function () {
+        const map = L.map(mini, { scrollWheelZoom: false }).setView([data.location.lat, data.location.lng], 16);
+        L.tileLayer(cfg.tile_url, { maxZoom: 19, attribution: cfg.tile_attribution }).addTo(map);
+        L.marker([data.location.lat, data.location.lng]).addTo(map);
+      };
+    }
+    return box;
+  }
+  fetch('/api/v1/public/media/' + encodeURIComponent(token)).then(r => r.ok ? r.json() : null).then(data => {
+    const box = data && build(data);
+    if (!box) return;
+    // 投稿ページは React で描画されるので、タイトル欄が現れるのを待って差し込む
+    function place() {
+      const anchor = document.querySelector('.viewer-info .media-title-banner');
+      if (!anchor || box.isConnected) return;
+      anchor.after(box);
+      if (box._draw && !box._drawn) { box._drawn = true; box._draw(); }
+    }
+    new MutationObserver(place).observe(document.body, { childList: true, subtree: true });
+    place();
+  });
+})();
+</script>
