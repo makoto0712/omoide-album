@@ -45,3 +45,7 @@ templates/todo-MS4.md
 .coverage
 .coverage.*
 htmlcov/
+
+# 思い出アルバム: 本番の秘密の値
+.env
+backups/

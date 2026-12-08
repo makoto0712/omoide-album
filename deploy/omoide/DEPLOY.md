@@ -1,0 +1,296 @@
+# 思い出アルバム 本番構築の手順書（KAGOYA CLOUD VPS）
+
+KAGOYA CLOUD VPS（メモリ 2GB、2コア、NVMe 200GB）に、HTTPS 付きで公開するまでの手順です。
+コマンドは、コードの枠ごとにコピーして、そのまま貼って実行できます。手順4以降はサーバーの中で実行します。
+
+所要時間の目安は1〜2時間です。DNS の反映待ちで、もう少しかかることがあります。
+
+---
+
+## 0. 用意するもの
+
+| もの | 用途 |
+|---|---|
+| KAGOYA のアカウント | VPS の契約 |
+| サイト用のドメイン（例：`album.example.jp`） | DNS の A レコードを設定できること |
+| メールアカウント（CoreServer など） | 登録確認やパスワード再設定のメールを送る（SMTP） |
+| Backblaze B2 のアカウント | バックアップの送り先（あとからでも可） |
+| パスワード管理ツール | `.env` の中身（パスワード類）を控えておく |
+
+以下の例では、ドメインを `album.example.jp`、サーバーの IP アドレスを `203.0.113.10` と書きます。自分の値に読み替えてください。
+
+---
+
+## 1. SSH 鍵を作る（自分の PC で）
+
+Mac、または Windows の PowerShell で：
+
+```bash
+ssh-keygen -t ed25519 -C "omoide-album"
+```
+
+パスフレーズを聞かれたら設定します。`~/.ssh/id_ed25519.pub`（公開鍵）の中身を、次の手順で VPS に登録します。
+`id_ed25519`（`.pub` の付かないほう）は**秘密鍵**です。人に渡したり、どこかに貼ったりしないでください。
+
+> KAGOYA のコントロールパネルで鍵を作ってダウンロードする方法もあります。その場合は、ダウンロードした秘密鍵を `~/.ssh/` に置いて使います。
+
+## 2. VPS を作る（KAGOYA のコントロールパネル）
+
+画面の名前は変わることがあるので、近い項目を選んでください。
+
+1. 新しくインスタンス（VPS）を作る
+2. **OS：Ubuntu 24.04 LTS**
+3. **プラン：メモリ 2GB / 2コア / NVMe 200GB**
+4. **ログイン用の認証キー**：手順1の公開鍵を登録する（または作ってダウンロードする）
+5. **セキュリティグループ / ファイアウォール**：受信を許可するのは **22（SSH）、80（HTTP）、443（HTTPS）** だけにする
+6. 作成後に表示される **IP アドレス**を控える
+
+## 3. DNS を設定する（ドメインの管理画面）
+
+ドメインを管理しているサービスの DNS 設定で、A レコードを追加します。バリュードメインの場合は、次の1行を追加します。
+
+```
+a album 203.0.113.10
+```
+
+`album.example.jp` の A レコードが、VPS の IP アドレスを指せば大丈夫です。反映には数分〜数時間かかります。自分の PC で次のコマンドを実行し、IP アドレスが返れば反映済みです。
+
+```bash
+nslookup album.example.jp
+```
+
+**HTTPS の証明書は、DNS が反映されてからでないと取得できません。** 手順8の前に確認してください。
+
+## 4. サーバーに入って初期設定
+
+```bash
+ssh root@203.0.113.10
+```
+
+（作成時に別のユーザー名が表示された場合は、`root` をそれに読み替えます。以下は root で実行する前提です。）
+
+```bash
+# パッケージを最新にする
+apt update && apt -y upgrade
+# 時刻を日本時間にする
+timedatectl set-timezone Asia/Tokyo
+# セキュリティ更新を自動で入れる
+apt -y install unattended-upgrades && dpkg-reconfigure -f noninteractive unattended-upgrades
+# ファイアウォール（SSH・HTTP・HTTPS だけ許可）
+ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
+```
+
+### スワップ（2GB プランでは必須）
+
+動画を変換している瞬間だけ、メモリが 2GB をわずかに超えることがあります（実測で、アプリ全体の最大は約1.8GB）。止まらないように、ディスクの一部をメモリの代わりに使えるようにしておきます。
+
+```bash
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+sysctl vm.swappiness=10 && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf
+free -h    # Swap: 2.0Gi と出れば OK
+```
+
+### パスワードでの SSH ログインを禁止する
+
+**先に、別のターミナルから鍵でログインできることを確かめてから**実行してください。
+
+```bash
+sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/' /etc/ssh/sshd_config
+systemctl restart ssh
+```
+
+## 5. Docker を入れる
+
+```bash
+curl -fsSL https://get.docker.com | sh
+docker compose version    # v2.24 以上なら OK
+```
+
+## 6. アプリを置く
+
+```bash
+git clone https://github.com/makoto0712/omoide-album.git /opt/omoide-album
+cd /opt/omoide-album
+cp .env.example .env
+```
+
+パスワードを2つ作ります（表示された文字列を控えておきます）。
+
+```bash
+openssl rand -base64 18    # → 管理者のパスワード（ADMIN_PASSWORD）
+openssl rand -hex 24       # → データベースのパスワード（POSTGRES_PASSWORD）
+```
+
+`.env` を編集します。
+
+```bash
+nano .env
+```
+
+| 項目 | 書く内容 |
+|---|---|
+| `DOMAIN` | `album.example.jp` |
+| `PORTAL_NAME` | サイト名（例：`○○町 思い出アルバム`） |
+| `LETSENCRYPT_EMAIL` | 証明書の通知を受け取るメールアドレス |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | 最初の管理者のメールアドレスと、上で作ったパスワード |
+| `POSTGRES_PASSWORD` | 上で作ったデータベースのパスワード。**最初の起動より前に決める** |
+| `EMAIL_HOST` など | メール送信の設定（下の「メール送信の設定」を参照） |
+
+保存したら、`.env` の中身をパスワード管理ツールにも控えておきます。
+
+```bash
+chmod 600 .env
+```
+
+### メール送信の設定（CoreServer のメールを使う場合）
+
+CoreServer のコントロールパネルでサイト用のメールアカウント（例：`album@example.jp`）を作り、メールソフトの設定画面に表示される **SMTP サーバー名とポート**を `.env` に書きます。
+
+```
+EMAIL_HOST=（CoreServer の SMTP サーバー名）
+EMAIL_PORT=587
+EMAIL_HOST_USER=album@example.jp
+EMAIL_HOST_PASSWORD=（メールアカウントのパスワード）
+EMAIL_USE_TLS=True
+EMAIL_USE_SSL=False
+DEFAULT_FROM_EMAIL=album@example.jp
+```
+
+ポート 465（SSL）を使う場合は、`EMAIL_PORT=465`、`EMAIL_USE_TLS=False`、`EMAIL_USE_SSL=True` にします。
+
+## 7. イメージを作る
+
+MediaCMS の公式イメージに、HEIC の読み込み部品を足したイメージを作ります（数分かかります）。
+
+```bash
+docker compose build
+```
+
+## 8. 起動する
+
+**DNS が反映済み（手順3）であることを確認してから**起動します。
+
+```bash
+docker compose up -d
+docker compose logs -f migrations
+```
+
+`動画の変換上限 720p` と `RUNNING COLLECTSTATIC` が出て止まれば、初期設定は完了です（`Ctrl+C` でログの表示を抜けます）。
+
+証明書の取得状況は次のコマンドで確かめます。1〜2分で取得されます。
+
+```bash
+docker compose logs acme-companion | tail -20
+```
+
+ブラウザで `https://album.example.jp` を開き、トップページが表示されれば公開完了です。
+
+## 9. 最初にやる設定（ブラウザで）
+
+1. 右上の SIGN IN から、`.env` の管理者でログインする
+2. 管理画面 `https://album.example.jp/admin/` を開く
+   - **Categories**：イベントを作る（例：`夏祭り2026`）
+   - 撮影場所や撮影日時を直すときは、「撮影場所・日時」を開く
+3. 自分のアカウントで写真を1枚投稿し、次の点を確認する
+   - サムネイルが正しい向きで表示される
+   - `/map` と `/timeline` に出てくる
+   - 写真をダウンロードしたファイルに、位置情報が残っていない
+
+## 10. バックアップを設定する（Backblaze B2）
+
+1. Backblaze B2 で**非公開（Private）のバケット**を作る（例：`omoide-album-backup`）
+2. **Application Key** を、そのバケット専用で作る。表示される `keyID` と `applicationKey` を控える
+3. サーバーで rclone を入れて、送り先を登録する
+
+```bash
+apt -y install rclone
+rclone config create b2 b2 account <keyID> key <applicationKey>
+rclone lsd b2:    # バケットが表示されれば OK
+```
+
+4. `.env` に送り先を書く
+
+```
+BACKUP_REMOTE=b2:omoide-album-backup
+```
+
+5. 一度、手動で実行する
+
+```bash
+/opt/omoide-album/deploy/omoide/backup.sh
+```
+
+6. 毎日 3:15 に自動で実行する
+
+```bash
+(crontab -l 2>/dev/null; echo '15 3 * * * /opt/omoide-album/deploy/omoide/backup.sh >> /var/log/omoide-backup.log 2>&1') | crontab -
+```
+
+バックアップされるもの：
+- データベース：毎日1つ書き出し、サーバー上では14日分を保管（`BACKUP_KEEP_DAYS`）
+- 写真・動画（`media_files/`）：差分だけ送る。サーバーで消えたファイルは、B2 の `deleted/日時/` に退避
+- `.env` は送らない：パスワード管理ツールに控えておく
+
+## 11. 復元（サーバーが壊れたとき）
+
+1. 新しい VPS で、手順4〜7まで進める。`.env` は控えておいたものを使う
+2. 写真・動画とデータベースの書き出しを戻す
+
+```bash
+cd /opt/omoide-album
+rclone copy b2:omoide-album-backup/media_files media_files
+rclone copy b2:omoide-album-backup/db backups
+docker compose up -d
+./deploy/omoide/restore.sh backups/db-（いちばん新しい日時）.dump
+```
+
+3. DNS の A レコードを新しい IP アドレスに変える
+
+## 12. ふだんの運用
+
+| やりたいこと | コマンド（`/opt/omoide-album` で実行） |
+|---|---|
+| 状態を見る | `docker compose ps` |
+| ログを見る | `docker compose logs --tail 100 web`（`celery_worker` は動画変換） |
+| メモリ・スワップを見る | `free -h` |
+| ディスクを見る | `df -h /` |
+| 再起動 | `docker compose restart` |
+
+### 更新（GitHub に新しい変更を入れたとき）
+
+```bash
+cd /opt/omoide-album
+git pull
+docker pull mediacms/mediacms:latest
+docker compose build
+docker compose up -d
+```
+
+## 13. 4GB プランに上げるとき
+
+次のどれかが起きたら上げる目安です。
+- 動画の変換待ちが気になる
+- `free -h` でスワップをいつも使っている
+- ディスクの使用率が 70% を超えた
+
+1. KAGOYA のコントロールパネルでプランを変更する（データと IP アドレスが残るかを事前に確認）
+2. `.env` を変更する
+
+```
+OMOIDE_MAX_RESOLUTION=1080
+OMOIDE_CELERY_SHORT_CONCURRENCY=4
+OMOIDE_CELERY_LONG_CONCURRENCY=2
+```
+
+3. `docker compose up -d` で反映する
+
+## 困ったとき
+
+| 症状 | 確認すること |
+|---|---|
+| `https://` で開けない | DNS が反映されているか（`nslookup`）。`docker compose logs acme-companion` |
+| ログインできない（403） | `.env` の `DOMAIN` と、ブラウザで開いているアドレスが同じか |
+| 動画がいつまでも「変換中」 | `docker compose logs --tail 100 celery_worker`。`free -h` でメモリ不足になっていないか |
+| メールが届かない | `.env` の `EMAIL_*`。`docker compose logs celery_worker` でエラーが出ていないか |
+| 投稿が非公開になった | 位置情報を消せない形式の可能性。`docker compose logs web | grep omoide` |

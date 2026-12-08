@@ -1,5 +1,7 @@
 # 思い出アルバム拡張（omoide）
 
+本番サーバーの構築手順は [deploy/omoide/DEPLOY.md](../deploy/omoide/DEPLOY.md) を参照してください。
+
 MediaCMS に追加した機能の説明です。
 
 1. 撮影場所（GPS）と撮影日時をデータベースに保存し、元ファイルからはメタデータを削除する

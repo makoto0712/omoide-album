@@ -1,0 +1,84 @@
+# 思い出アルバム 本番用（HTTPS）の上書き設定。
+# .env に COMPOSE_FILE=docker-compose.yaml:docker-compose.prod.yaml と書いておけば
+# `docker compose up -d` だけでこの構成になる。値はすべて .env から読む（.env.example 参照）。
+
+x-app-env: &app-env
+  FRONTEND_HOST: https://${DOMAIN:?DOMAIN を .env に設定してください}
+  PORTAL_NAME: ${PORTAL_NAME:-思い出アルバム}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD を .env に設定してください}
+  EMAIL_HOST: ${EMAIL_HOST:-}
+  EMAIL_PORT: ${EMAIL_PORT:-587}
+  EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+  EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+  EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
+  EMAIL_USE_SSL: ${EMAIL_USE_SSL:-False}
+  DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
+  ADMIN_EMAIL_LIST: ${ADMIN_EMAIL:-}
+  OMOIDE_MAX_RESOLUTION: ${OMOIDE_MAX_RESOLUTION:-720}
+  OMOIDE_CELERY_SHORT_CONCURRENCY: ${OMOIDE_CELERY_SHORT_CONCURRENCY:-2}
+  OMOIDE_CELERY_LONG_CONCURRENCY: ${OMOIDE_CELERY_LONG_CONCURRENCY:-1}
+
+services:
+  # HTTPS の入口。証明書は acme-companion が Let's Encrypt から自動で取得・更新する
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy:latest
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - proxy_conf:/etc/nginx/conf.d
+      - proxy_vhost:/etc/nginx/vhost.d
+      - proxy_html:/usr/share/nginx/html
+      - proxy_certs:/etc/nginx/certs:ro
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - ./deploy/docker/reverse_proxy/client_max_body_size.conf:/etc/nginx/conf.d/client_max_body_size.conf:ro
+
+  acme-companion:
+    image: nginxproxy/acme-companion:latest
+    restart: unless-stopped
+    environment:
+      DEFAULT_EMAIL: ${LETSENCRYPT_EMAIL:?LETSENCRYPT_EMAIL を .env に設定してください}
+    volumes_from:
+      - nginx-proxy
+    volumes:
+      - proxy_certs:/etc/nginx/certs:rw
+      - proxy_acme:/etc/acme.sh
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  migrations:
+    environment:
+      <<: *app-env
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL を .env に設定してください}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD を .env に設定してください}
+
+  web:
+    # 外へは nginx-proxy だけを公開する（web の 80 番は直接公開しない）
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      VIRTUAL_HOST: ${DOMAIN}
+      VIRTUAL_PORT: "80"
+      LETSENCRYPT_HOST: ${DOMAIN}
+
+  celery_beat:
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+
+  celery_worker:
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+volumes:
+  proxy_conf:
+  proxy_vhost:
+  proxy_html:
+  proxy_certs:
+  proxy_acme:
