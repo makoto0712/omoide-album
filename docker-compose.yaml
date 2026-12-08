@@ -2,7 +2,11 @@ version: "3"
 
 services:
   migrations:
-    image: mediacms/mediacms:latest
+    image: omoide-album/mediacms:latest
+    # 公式イメージに HEIC 読み込み (pillow-heif) を足したもの。docker compose build で作る
+    build:
+      context: .
+      dockerfile: Dockerfile.omoide
     volumes:
       - ./:/home/mediacms.io/mediacms/
     environment:
@@ -22,7 +26,7 @@ services:
       db:
         condition: service_healthy
   web:
-    image: mediacms/mediacms:latest
+    image: omoide-album/mediacms:latest
     deploy:
       replicas: 1
     ports:
@@ -37,7 +41,7 @@ services:
     depends_on:
       - migrations
   celery_beat:
-    image: mediacms/mediacms:latest
+    image: omoide-album/mediacms:latest
     volumes:
       - ./:/home/mediacms.io/mediacms/
     environment:
@@ -49,7 +53,7 @@ services:
     depends_on:
       - redis
   celery_worker:
-    image: mediacms/mediacms:latest
+    image: omoide-album/mediacms:latest
     deploy:
       replicas: 1
     volumes:

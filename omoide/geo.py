@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from PIL import Image
 
+from . import imaging  # noqa: F401  HEIC 読み込みの登録
+
 logger = logging.getLogger(__name__)
 
 GPS_IFD = 0x8825

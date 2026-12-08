@@ -1,4 +1,8 @@
-"""投稿済みの写真・動画から位置情報などのメタデータを削除する。
+"""投稿済みの写真・動画を、新規投稿と同じように処理し直す。
+
+- 撮影場所・日時の読み取り（手入力したものは上書きしない）
+- 位置情報などのメタデータ削除（HEIC などは PNG に変換）
+- 拡大表示用 JPEG の作成と、写真のサムネイルの作り直し
 
 使い方:
     python manage.py strip_existing_metadata            # 全件
@@ -8,12 +12,11 @@
 from django.core.management.base import BaseCommand
 
 from files.models import Media
-from omoide.geo import save_location
-from omoide.privacy import strip_media_metadata
+from omoide.hooks import prepare_original
 
 
 class Command(BaseCommand):
-    help = "投稿済みの写真・動画から位置情報などのメタデータを削除する"
+    help = "投稿済みの写真・動画を処理し直す（撮影場所の保存・メタデータ削除・表示用 JPEG）"
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true")
@@ -25,8 +28,7 @@ class Command(BaseCommand):
             if options["dry_run"]:
                 self.stdout.write(f"{media.friendly_token} {media.media_type} {media.title}")
                 continue
-            save_location(media)
-            if strip_media_metadata(media):
+            if prepare_original(media):
                 ok += 1
                 if media.media_type == "image":
                     media.set_thumbnail(force=True)  # 向きを直した写真からサムネイルを作り直す

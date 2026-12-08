@@ -864,6 +864,8 @@ class Media(models.Model):
 
     @property
     def slideshow_items(self):
+        from omoide.imaging import display_url as omoide_display_url
+
         slideshow_items = getattr(settings, "SLIDESHOW_ITEMS", 30)
         if self.media_type != "image":
             items = []
@@ -876,7 +878,7 @@ class Media(models.Model):
                     "url": item.get_absolute_url(),
                     "thumbnail_url": item.thumbnail_url,
                     "title": item.title,
-                    "original_media_url": item.original_media_url,
+                    "original_media_url": omoide_display_url(item),  # omoide: 拡大表示は表示用 JPEG
                 }
                 for item in qs
             ]
@@ -887,7 +889,7 @@ class Media(models.Model):
                     "url": self.get_absolute_url(),
                     "thumbnail_url": self.thumbnail_url,
                     "title": self.title,
-                    "original_media_url": self.original_media_url,
+                    "original_media_url": omoide_display_url(self),  # omoide: 拡大表示は表示用 JPEG
                 },
             )
         return items

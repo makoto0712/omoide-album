@@ -23,6 +23,8 @@ from rest_framework.views import APIView
 
 from files.models import Category, Media
 
+from .imaging import display_url
+
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
 CACHE_SECONDS = 60
@@ -141,6 +143,7 @@ def serialize(media):
         "thumbnail_url": absolute(media.thumbnail_url),
         "poster_url": absolute(media.poster_url),
         "original_url": absolute(media.original_media_url),
+        "display_url": absolute(display_url(media)),
         **location_fields(media),
     }
     if media.media_type == "video":

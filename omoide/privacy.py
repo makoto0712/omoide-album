@@ -1,13 +1,13 @@
 """アップロードされた写真・動画から位置情報などのメタデータを取り除く。
 
-- 写真 (JPEG/PNG/WebP): EXIF・XMP・コメントを削除し、色プロファイルだけ残す。
-  向き (Orientation) が付いている写真は、画素を実際に回転させてから保存する
+- JPEG / PNG / WebP: 同じ形式のまま、EXIF・XMP・コメントを削除し、色プロファイルだけ残す。
+- HEIC / HEIF / AVIF / TIFF（ブラウザで表示できない形式）: 劣化させないよう PNG に変換して保管する。
+- 向き (Orientation) が付いている写真は、画素を実際に回転させてから保存する
   (MediaCMS のサムネイル生成は向き情報を見ないため、縦写真が横倒しになるのを防ぐ)。
   回転が不要な JPEG は quality="keep" で保存するので画質はほぼ劣化しない。
-- 動画: ffmpeg で再エンコードせずに (-c copy) コンテナとストリームのメタデータを削除。
-  回転情報 (display matrix) は保持される。
+- 動画: ffmpeg で再エンコードせずに (-c copy) コンテナとストリームのメタデータを削除。回転情報は保持。
 
-消せなかった場合は False を返す。呼び出し側は公開しない扱いにする (fail closed)。
+処理後のファイルパスを返す（PNG に変換したときは拡張子が変わる）。消せなかった場合は None。
 """
 
 import logging
@@ -18,33 +18,43 @@ import tempfile
 from django.conf import settings
 from PIL import Image, ImageOps
 
+from . import imaging  # noqa: F401  HEIC 読み込みの登録
+
 logger = logging.getLogger(__name__)
 
 EXIF_ORIENTATION = 0x0112
-IMAGE_SAVE_FORMATS = {"JPEG": "JPEG", "MPO": "JPEG", "PNG": "PNG", "WEBP": "WEBP"}
+KEEP_FORMATS = {"JPEG": "JPEG", "MPO": "JPEG", "PNG": "PNG", "WEBP": "WEBP"}
+TO_PNG_FORMATS = {"HEIF", "AVIF", "TIFF"}
 # メタデータを持たない、または持っていても位置情報を含まない形式
 IMAGE_FORMATS_WITHOUT_METADATA = {"GIF", "BMP"}
 
 
-def _replace_atomically(src_path, tmp_path):
+def _replace(src_path, tmp_path, dest_path):
     os.chmod(tmp_path, os.stat(src_path).st_mode & 0o777)
-    os.replace(tmp_path, src_path)
+    os.replace(tmp_path, dest_path)
+    if dest_path != src_path and os.path.exists(src_path):
+        os.remove(src_path)
 
 
 def strip_image(path):
     with Image.open(path) as im:
         fmt = im.format
         if fmt in IMAGE_FORMATS_WITHOUT_METADATA:
-            return True
-        save_format = IMAGE_SAVE_FORMATS.get(fmt)
-        if save_format is None:
+            return path
+        if fmt in KEEP_FORMATS:
+            save_format, dest = KEEP_FORMATS[fmt], path
+        elif fmt in TO_PNG_FORMATS:
+            save_format, dest = "PNG", os.path.splitext(path)[0] + ".png"
+        else:
             logger.warning("omoide: unsupported image format %s for %s", fmt, path)
-            return False
+            return None
 
         icc_profile = im.info.get("icc_profile")
         orientation = im.getexif().get(EXIF_ORIENTATION, 1)
         needs_rotation = orientation not in (None, 1)
         out = ImageOps.exif_transpose(im) if needs_rotation else im
+        if save_format == "PNG" and out.mode not in ("RGB", "RGBA", "L", "LA", "P", "I", "I;16"):
+            out = out.convert("RGBA" if "A" in out.mode else "RGB")
 
         options = {"exif": Image.Exif().tobytes()}
         if icc_profile:
@@ -54,6 +64,8 @@ def strip_image(path):
         elif save_format == "WEBP":
             options["lossless"] = bool(im.info.get("lossless"))
             options["quality"] = 95
+        elif save_format == "PNG":
+            options["optimize"] = True
 
         fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
         os.close(fd)
@@ -62,8 +74,8 @@ def strip_image(path):
         except Exception:
             os.remove(tmp_path)
             raise
-    _replace_atomically(path, tmp_path)
-    return True
+    _replace(path, tmp_path, dest)
+    return dest
 
 
 def strip_video(path):
@@ -87,22 +99,22 @@ def strip_video(path):
     if result.returncode != 0 or os.path.getsize(tmp_path) == 0:
         logger.warning("omoide: ffmpeg failed for %s: %s", path, result.stderr[-2000:])
         os.remove(tmp_path)
-        return False
-    _replace_atomically(path, tmp_path)
-    return True
+        return None
+    _replace(path, tmp_path, path)
+    return path
 
 
-def strip_media_metadata(media):
-    """Media の元ファイルを上書きして、メタデータを取り除く。成功したら True。"""
-    if not getattr(settings, "OMOIDE_STRIP_METADATA", True):
-        return True
+def strip_file(media):
+    """Media の元ファイルからメタデータを取り除き、処理後のパスを返す。失敗したら None。"""
     path = media.media_file.path
+    if not getattr(settings, "OMOIDE_STRIP_METADATA", True):
+        return path
     try:
         if media.media_type == "image":
             return strip_image(path)
         if media.media_type == "video":
             return strip_video(path)
-        return True  # 音声・PDF は対象外
+        return path  # 音声・PDF は対象外
     except Exception:
         logger.exception("omoide: failed to strip metadata from %s", path)
-        return False
+        return None

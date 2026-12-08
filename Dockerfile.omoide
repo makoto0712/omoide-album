@@ -1,0 +1,7 @@
+# 思い出アルバム用イメージ: MediaCMS 公式イメージに HEIC/HEIF 読み込み (pillow-heif) を追加する
+FROM mediacms/mediacms:latest
+
+# pip_cert シークレットは、TLS を中継するプロキシの内側でビルドするときだけ使う（通常は不要）
+RUN --mount=type=secret,id=pip_cert,required=false \
+    if [ -f /run/secrets/pip_cert ]; then export PIP_CERT=/run/secrets/pip_cert; fi; \
+    /home/mediacms.io/bin/pip install --no-cache-dir "pillow-heif>=1.0"

@@ -19,15 +19,27 @@ MediaCMS に追加した機能の説明です。
 
 元ファイルの処理内容：
 
-| 種類 | 処理 |
-|---|---|
-| JPEG / PNG / WebP | EXIF（GPS、端末名、撮影日時など）、XMP、コメントを削除します。色プロファイルは残します。向き情報が付いた写真は、画素を実際に回転させてから保存します。そうしないと MediaCMS のサムネイルが横倒しになります。 |
-| GIF / BMP | 位置情報を持たない形式なので、そのまま保存します。 |
-| 動画 | 再変換はせず、ffmpeg のコピーモード（`-c copy`）でメタデータとチャプターを削除します。回転情報は残します。 |
-| 上記以外の画像（HEIC、TIFF など） | 削除できないので、**その投稿を非公開にします**。ログには `omoide:` で始まる警告が残ります。 |
+| 種類 | 保管する形式 | 処理 |
+|---|---|---|
+| JPEG / PNG / WebP | そのまま | EXIF（GPS、端末名、撮影日時など）、XMP、コメントを削除します。色プロファイルは残します。 |
+| HEIC / HEIF / AVIF / TIFF | **PNG**（劣化しない） | ブラウザで表示できない形式なので、PNG に変換して保管します。メタデータは削除します。 |
+| GIF / BMP | そのまま | 位置情報を持たない形式なので、何もしません。 |
+| 動画 | そのまま | 再変換はせず、ffmpeg のコピーモード（`-c copy`）でメタデータとチャプターを削除します。回転情報は残します。 |
+| 上記以外 | － | 削除できないので、**その投稿を非公開にします**。ログには `omoide:` で始まる警告が残ります。 |
 
-- 投稿済みのファイルをまとめて処理するコマンド：
+- 向き情報が付いた写真は、画素を実際に回転させてから保存します。そうしないと MediaCMS のサムネイルが横倒しになります。
+- 写真の表示に使うファイル：
+
+| 場面 | ファイル |
+|---|---|
+| ダウンロード（元ファイル） | 保管している形式（HEIC から変換したものは PNG） |
+| クリックしたときの拡大表示 | JPEG で保管している写真は元ファイル。それ以外（PNG など）は、元ファイルの隣に作る表示用 JPEG（`<元ファイル名>.display.jpg`、長辺 2048px、品質90） |
+| 写真ページとサムネイル | MediaCMS が作る JPEG（幅720px と344px） |
+
+  表示用 JPEG は、投稿を削除すると一緒に削除されます。
+- 投稿済みのファイルをまとめて処理し直すコマンド（撮影場所の保存、メタデータの削除、PNG への変換、表示用 JPEG とサムネイルの作成）：
   `docker compose exec web python manage.py strip_existing_metadata`（`--dry-run` を付けると対象の確認だけ）
+- 表示用 JPEG の設定：`OMOIDE_DISPLAY_MAX_SIZE`（既定 2048）、`OMOIDE_DISPLAY_QUALITY`（既定 90）
 - 機能を止めたいときは、設定に `OMOIDE_STRIP_METADATA = False` を書きます。
 
 ## 2. 撮影マップ・タイムライン・投稿ページ
@@ -130,12 +142,24 @@ results.forEach(m => console.log(m.title, m.thumbnail_url, m.embed_html));
 
 書き込みには MediaCMS 標準の API（`/api/v1/media` など。仕様は `/swagger/` で確認できます）を使います。認証はトークンで行い、管理画面でサービス専用のユーザーを作ってトークンを発行してください。リクエストには `Authorization: Token <トークン>` ヘッダーを付けます。
 
+## Docker イメージ
+
+HEIC を読み込むため、公式イメージに `pillow-heif` を追加したイメージ（`omoide-album/mediacms:latest`）を使います。`docker-compose.yaml` の各サービスはこのイメージを参照しています。最初の起動前と、公式イメージを更新したときに作り直してください。
+
+```bash
+docker compose pull db redis
+docker pull mediacms/mediacms:latest
+docker compose build
+docker compose up -d
+```
+
 ## MediaCMS 本体への変更点（アップデート時に確認する箇所）
 
 - `cms/settings.py`：`INSTALLED_APPS` に `omoide.apps.OmoideConfig` を追加
 - `cms/urls.py`：`include("omoide.urls")` を追加
 - `cms/settings.py`：`TEMPLATES` の context_processors に `omoide.context.processor` を追加
-- `files/models/media.py`：`media_init()` から `omoide.hooks.prepare_original()` を呼ぶ処理を追加（数行）
+- `files/models/media.py`：`media_init()` から `omoide.hooks.prepare_original()` を呼ぶ処理を追加。`slideshow_items` の拡大表示 URL を `omoide.imaging.display_url()` に変更
+- `Dockerfile.omoide`（新規）と `docker-compose.yaml`：pillow-heif 入りのイメージを使う
 - `templates/cms/media.html`：`{% include "omoide/media_location.html" %}` を追加
 - `templates/config/installation/contents.html`：サイドメニューに2項目を追加
 - `deploy/docker/local_settings.py`：`TIME_ZONE` を `Asia/Tokyo` に設定
