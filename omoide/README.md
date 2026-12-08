@@ -153,6 +153,17 @@ docker compose build
 docker compose up -d
 ```
 
+### 並列数（メモリ使用量）
+
+公式の既定は「軽い処理 2×10並列、動画変換は CPU の数だけ並列」で、待機中でも 2GB 以上のメモリを使います。小さなサーバー向けに、軽い処理は2並列、動画変換は1並列にしています（`Dockerfile.omoide` の `ENV`）。サーバーを大きくしたら、`docker-compose.yaml` の `celery_worker` の `environment` で増やしてください。
+
+```yaml
+      OMOIDE_CELERY_SHORT_CONCURRENCY: 4
+      OMOIDE_CELERY_LONG_CONCURRENCY: 2
+```
+
+作業環境で測った値（2コアに制限）：待機中は全コンテナ合計で約0.8GB。30秒の 4K HEVC 動画を変換している間の最大は約1.8GB で、変換（6段階の画質）には約2分半かかった。
+
 ## MediaCMS 本体への変更点（アップデート時に確認する箇所）
 
 - `cms/settings.py`：`INSTALLED_APPS` に `omoide.apps.OmoideConfig` を追加
@@ -160,6 +171,7 @@ docker compose up -d
 - `cms/settings.py`：`TEMPLATES` の context_processors に `omoide.context.processor` を追加
 - `files/models/media.py`：`media_init()` から `omoide.hooks.prepare_original()` を呼ぶ処理を追加。`slideshow_items` の拡大表示 URL を `omoide.imaging.display_url()` に変更
 - `Dockerfile.omoide`（新規）と `docker-compose.yaml`：pillow-heif 入りのイメージを使う
+- `deploy/docker/supervisord/supervisord-celery_short.conf` と `supervisord-celery_long.conf`：並列数を環境変数（`OMOIDE_CELERY_*`）で決める
 - `templates/cms/media.html`：`{% include "omoide/media_location.html" %}` を追加
 - `templates/config/installation/contents.html`：サイドメニューに2項目を追加
 - `deploy/docker/local_settings.py`：`TIME_ZONE` を `Asia/Tokyo` に設定
