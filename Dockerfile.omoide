@@ -9,4 +9,5 @@ RUN --mount=type=secret,id=pip_cert,required=false \
 # 小さなサーバー向けの並列数（公式の既定は 軽い処理 2×10並列 / 動画変換 CPU数）。
 # サーバーを大きくしたら docker-compose.yaml の environment で増やす
 ENV OMOIDE_CELERY_SHORT_CONCURRENCY=2 \
-    OMOIDE_CELERY_LONG_CONCURRENCY=1
+    OMOIDE_CELERY_LONG_CONCURRENCY=1 \
+    OMOIDE_MAX_RESOLUTION=720

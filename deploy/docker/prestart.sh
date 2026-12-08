@@ -23,6 +23,8 @@ if [ X"$ENABLE_MIGRATIONS" = X"yes" ]; then
         echo "Created admin user with password: $ADMIN_PASSWORD"
 
     fi
+    # omoide: 動画の変換画質の上限（OMOIDE_MAX_RESOLUTION、既定 720）を反映する
+    python manage.py apply_encode_limit
     echo "RUNNING COLLECTSTATIC"
 
     python manage.py collectstatic --noinput
