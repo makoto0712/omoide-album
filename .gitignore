@@ -49,3 +49,7 @@ htmlcov/
 # 思い出アルバム: 本番の秘密の値
 .env
 backups/
+
+# collectstatic が omoide/static/ と django-allauth から写すファイル（元はそれぞれの場所にある）
+static/omoide/
+static/account/
