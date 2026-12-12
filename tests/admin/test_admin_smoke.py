@@ -32,6 +32,7 @@ from lti.models import (
     LTIUserMapping,
 )
 from migrationservice.models import MigrationRecord, MigrationService
+from omoide.models import MediaLocation
 from rbac.models import RBACGroup
 
 PASSWORD = "admin-smoke-password"
@@ -91,6 +92,7 @@ def build_instances(superuser):
         LTIToolKeys: LTIToolKeys.objects.create(private_key_jwk={"kty": "RSA"}, public_key_jwk={"kty": "RSA"}),
         MigrationService: service,
         MigrationRecord: MigrationRecord.objects.create(service=service, object_type="media", source_id="smoke-1"),
+        MediaLocation: MediaLocation.objects.create(media=media, latitude=35.0, longitude=139.0),
     }
 
 

@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "saml_auth.apps.SamlAuthConfig",
     "corsheaders",
     "tinymce",
+    "omoide.apps.OmoideConfig",
 ]
 
 MIDDLEWARE = [

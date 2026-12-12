@@ -9,6 +9,8 @@ on:
 jobs:
   release:
     name: Build & release to DockerHub
+    # 元の MediaCMS の Docker Hub へ公開する処理。フォークでは動かさない
+    if: github.repository == 'mediacms-io/mediacms'
     runs-on: ubuntu-latest
 
     steps:

@@ -22,3 +22,7 @@ DATABASES["default"].pop("OPTIONS", None)
 DATABASES["default"]["TEST"] = {"NAME": "test_mediacms" + os.environ.get("TEST_DB_SUFFIX", "")}
 
 FFMPEG_DEFAULT_PRESET = "ultrafast"
+
+# omoide: MediaCMS 本体のテストは「アップロードしたファイルがそのまま残る」前提なので、
+# メタデータの削除は止めておく。削除の動作は tests/omoide/ で、この設定を上書きして確かめる。
+OMOIDE_STRIP_METADATA = False

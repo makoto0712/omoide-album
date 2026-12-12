@@ -86,10 +86,7 @@ def embed_html(media, width=640, height=360):
     if media.media_type == "image":
         src = absolute(media.poster_url or media.original_media_url)
         return f'<img src="{src}" alt="{title}" loading="lazy">'
-    return (
-        f'<iframe src="{embed_url(media)}" width="{width}" height="{height}" title="{title}" '
-        'frameborder="0" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>'
-    )
+    return f'<iframe src="{embed_url(media)}" width="{width}" height="{height}" title="{title}" frameborder="0" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>'
 
 
 def video_sources(media):

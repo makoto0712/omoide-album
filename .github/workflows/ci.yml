@@ -19,4 +19,5 @@ jobs:
     uses: ./.github/workflows/docker-build-push.yml
     secrets: inherit # pass all secrets
     needs: [test, frontend]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # 元の MediaCMS の Docker Hub（mediacms/mediacms）へ公開する処理。フォークでは動かさない
+    if: github.repository == 'mediacms-io/mediacms' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

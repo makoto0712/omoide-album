@@ -177,3 +177,15 @@ docker compose up -d
 - `templates/cms/media.html`：`{% include "omoide/media_location.html" %}` を追加
 - `templates/config/installation/contents.html`：サイドメニューに2項目を追加
 - `deploy/docker/local_settings.py`：`TIME_ZONE` を `Asia/Tokyo` に設定
+- `cms/dev_settings.py`：開発・テスト用の `INSTALLED_APPS` にも `omoide.apps.OmoideConfig` を追加（この一覧は `settings.py` とは別に書かれている）
+- `cms/test_settings.py`：本体のテスト用に `OMOIDE_STRIP_METADATA = False`（本体のテストは、アップロードしたファイルがそのまま残る前提のため）
+- `tests/admin/test_admin_smoke.py`：管理画面のテストに「撮影場所・日時」のデータを1件追加
+- `.github/workflows/`（`ci.yml`、`semantic-release.yaml`、`docker-build-push.yml`）：元の MediaCMS のリリースと Docker Hub への公開は、`mediacms-io/mediacms` のときだけ動かす
+
+## テスト
+
+omoide のテストは `tests/omoide/` にあります。CI（GitHub Actions）と同じように、開発用の構成で実行します。
+
+```bash
+docker compose -f docker-compose-dev.yaml exec --env TESTING=True -T web pytest -n auto
+```
