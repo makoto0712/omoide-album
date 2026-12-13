@@ -39,7 +39,7 @@ ssh-keygen -t ed25519 -C "omoide-album"
 画面の名前は変わることがあるので、近い項目を選んでください。
 
 1. 新しくインスタンス（VPS）を作る
-2. **OS：Ubuntu 24.04 LTS**
+2. **OS：Ubuntu 26.04 LTS**（一覧に無ければ 24.04 LTS。以下の手順はどちらでも同じ）。「Docker 入り」などのアプリ入りテンプレートではなく、何も入っていない OS を選ぶ
 3. **プラン：メモリ 2GB / 2コア / NVMe 200GB**
 4. **ログイン用の認証キー**：手順1の公開鍵を登録する（または作ってダウンロードする）
 5. **セキュリティグループ / ファイアウォール**：受信を許可するのは **22（SSH）、80（HTTP）、443（HTTPS）** だけにする
@@ -76,13 +76,25 @@ apt update && apt -y upgrade
 timedatectl set-timezone Asia/Tokyo
 # セキュリティ更新を自動で入れる
 apt -y install unattended-upgrades && dpkg-reconfigure -f noninteractive unattended-upgrades
-# ファイアウォール（SSH・HTTP・HTTPS だけ許可）
-ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
+# ファイアウォール（SSH・HTTP・HTTPS だけ許可）。入っていない OS もあるので先に入れる
+apt -y install ufw
+ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
+ufw status    # 22/tcp、80/tcp、443/tcp が ALLOW になっていれば OK
 ```
+
+Docker が公開するポートは ufw の設定を通らずに開きます。この構成で外に開くのは 80 と 443（nginx-proxy）だけで、データベースなどは外に開きません。
 
 ### スワップ（2GB プランでは必須）
 
 動画を変換している瞬間だけ、メモリが 2GB をわずかに超えることがあります（実測で、アプリ全体の最大は約1.8GB）。止まらないように、ディスクの一部をメモリの代わりに使えるようにしておきます。
+
+先に、最初からスワップがあるかを確かめます。
+
+```bash
+swapon --show    # 何も表示されなければ、スワップは無い
+```
+
+何か表示された場合（KAGOYA の OS に最初から入っている場合）は、作らずに次の「パスワードでの SSH ログインを禁止する」へ進みます。何も表示されなければ、次を実行します。
 
 ```bash
 fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
@@ -96,16 +108,36 @@ free -h    # Swap: 2.0Gi と出れば OK
 **先に、別のターミナルから鍵でログインできることを確かめてから**実行してください。
 
 ```bash
-sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/' /etc/ssh/sshd_config
-systemctl restart ssh
+printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' > /etc/ssh/sshd_config.d/00-omoide.conf
+sshd -t && systemctl restart ssh
+sshd -T | grep -iE '^(passwordauthentication|kbdinteractiveauthentication) '    # 両方 no なら OK
 ```
+
+`/etc/ssh/sshd_config` 本体ではなく `sshd_config.d/` に書きます。クラウド用の Ubuntu には `sshd_config.d/50-cloud-init.conf` などに `PasswordAuthentication yes` が入っていることがあり、ファイル名の順に読まれて最初の値が使われるので、本体を書き換えても効かないことがあるためです（`00-` で始まる名前にして、一番先に読ませます）。
 
 ## 5. Docker を入れる
 
+Docker 公式の apt リポジトリから入れます（公式の手順と同じです）。
+
 ```bash
-curl -fsSL https://get.docker.com | sh
+apt -y install ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+cat > /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+apt update
+apt -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 docker compose version    # v2.24 以上なら OK
+docker run --rm hello-world    # 「Hello from Docker!」と出れば OK
 ```
+
+`apt update` で docker.com のリポジトリにエラーが出た場合は、その OS の版に Docker がまだ対応していません。その場合は 24.04 LTS で作り直すのが確実です。
 
 ## 6. アプリを置く
 
@@ -205,7 +237,10 @@ docker compose logs acme-companion | tail -20
 
 ```bash
 apt -y install rclone
-rclone config create b2 b2 account <keyID> key <applicationKey>
+# keyID と applicationKey は、聞かれたら貼り付ける（画面にもコマンドの履歴にも残らない）
+read -rp 'keyID: ' B2_ID; read -rsp 'applicationKey: ' B2_KEY; echo
+rclone config create b2 b2 account "$B2_ID" key "$B2_KEY" >/dev/null
+unset B2_ID B2_KEY
 rclone lsd b2:    # バケットが表示されれば OK
 ```
 
