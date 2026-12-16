@@ -23,10 +23,12 @@ KAGOYA CLOUD VPS（メモリ 2GB、2コア、NVMe 200GB）に、HTTPS 付きで�
 
 ## 1. SSH 鍵を作る（自分の PC で）
 
-Mac、または Windows の PowerShell で：
+サーバーに入る人が、**それぞれ自分の PC で1つずつ**作ります（今はまこととむぎさんの2人）。秘密鍵のファイルを人に渡したり、共有したりはしません。
+
+Mac、または Windows の PowerShell で（`-C` の後ろは、誰の鍵か分かる名前にする）：
 
 ```bash
-ssh-keygen -t ed25519 -C "omoide-album"
+ssh-keygen -t ed25519 -C "omoide-album-makoto"
 ```
 
 パスフレーズを聞かれたら設定します。`~/.ssh/id_ed25519.pub`（公開鍵）の中身を、次の手順で VPS に登録します。
@@ -41,7 +43,7 @@ ssh-keygen -t ed25519 -C "omoide-album"
 1. 新しくインスタンス（VPS）を作る
 2. **OS：Ubuntu 26.04 LTS**（一覧に無ければ 24.04 LTS。以下の手順はどちらでも同じ）。「Docker 入り」などのアプリ入りテンプレートではなく、何も入っていない OS を選ぶ
 3. **プラン：メモリ 2GB / 2コア / NVMe 200GB**
-4. **ログイン用の認証キー**：手順1の公開鍵を登録する（または作ってダウンロードする）
+4. **ログイン用の認証キー**：手順1の公開鍵を登録する（または作ってダウンロードする）。作成画面で登録できるのが1本だけなら、まことの鍵を登録し、むぎさんの鍵は手順4の「2人目の鍵を足す」で足す
 5. **セキュリティグループ / ファイアウォール**：受信を許可するのは **22（SSH）、80（HTTP）、443（HTTPS）** だけにする
 6. 作成後に表示される **IP アドレス**を控える
 
@@ -103,9 +105,24 @@ sysctl vm.swappiness=10 && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf
 free -h    # Swap: 2.0Gi と出れば OK
 ```
 
+### 2人目の鍵を足す
+
+作成画面で登録しなかった人の**公開鍵**（`id_ed25519.pub` の中身、`ssh-ed25519 AAAA… omoide-album-mugi` のような1行）をもらい、サーバーで次を実行します。公開鍵は人に見られても問題ありません。
+
+```bash
+read -rp '足す公開鍵（1行）: ' KEY
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+printf '%s\n' "$KEY" >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+unset KEY
+cut -d' ' -f3 ~/.ssh/authorized_keys    # 登録された鍵の名前の一覧。両方の名前が出れば OK
+```
+
+鍵を足された人が、自分の PC から `ssh root@203.0.113.10` で入れることを確かめます。
+PC をなくしたなどで鍵を外すときは、`~/.ssh/authorized_keys` からその人の名前の行を消します。
+
 ### パスワードでの SSH ログインを禁止する
 
-**先に、別のターミナルから鍵でログインできることを確かめてから**実行してください。
+**先に、別のターミナルから鍵でログインできることを（鍵を登録した全員分）確かめてから**実行してください。
 
 ```bash
 printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' > /etc/ssh/sshd_config.d/00-omoide.conf
