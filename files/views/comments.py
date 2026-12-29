@@ -45,7 +45,7 @@ class CommentList(APIView):
     def get(self, request, format=None):
         pagination_class = api_settings.DEFAULT_PAGINATION_CLASS
         paginator = pagination_class()
-        comments = Comment.objects.filter(media__state="public").order_by("-add_date")
+        comments = Comment.objects.filter(media__state="public", media__is_reviewed=True).order_by("-add_date")
         comments = comments.prefetch_related("user")
         comments = comments.prefetch_related("media")
         params = self.request.query_params
@@ -75,7 +75,7 @@ class CommentDetail(APIView):
         try:
             media = Media.objects.select_related("user").get(friendly_token=friendly_token)
             self.check_object_permissions(self.request, media)
-            if media.state == "private":
+            if media.access_state == "private":
                 user = self.request.user
                 has_access = user.is_authenticated and (user.has_member_access_to_media(media) or is_mediacms_editor(user))
                 if not has_access:

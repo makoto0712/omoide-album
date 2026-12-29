@@ -506,6 +506,10 @@ def replace_media(request):
 
             media.listable = False
             media.state = helpers.get_default_state(request.user)
+            # omoide: 差し替えたファイルは、もう一度確認を受ける
+            from omoide.review import skips_review
+
+            media.is_reviewed = skips_review(request.user)
             media.save()
 
             messages.add_message(request, messages.INFO, translate_string(request.LANGUAGE_CODE, "Media file was replaced successfully"))
@@ -787,7 +791,7 @@ def view_media(request):
 
     context = {}
     context["media"] = friendly_token
-    can_view = media.state != "private" or (request.user.is_authenticated and (request.user.has_member_access_to_media(media) or is_mediacms_editor(request.user)))
+    can_view = media.access_state != "private" or (request.user.is_authenticated and (request.user.has_member_access_to_media(media) or is_mediacms_editor(request.user)))
     if can_view:
         save_user_action.delay(get_user_or_session(request), friendly_token=friendly_token, action="watch")
     context["media_object"] = media if can_view else None

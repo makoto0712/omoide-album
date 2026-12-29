@@ -48,6 +48,11 @@ TRUSTED_PROXIES = ["127.0.0.1"]
 # 思い出アルバム: 日本時間で表示する
 TIME_ZONE = os.getenv('TIME_ZONE', 'Asia/Tokyo')
 
+# 思い出アルバム: 承認制。投稿は管理者が確認してから公開する（False にすると、すぐ公開する）
+MEDIA_IS_REVIEWED = os.getenv('OMOIDE_REQUIRE_REVIEW', 'True').strip().lower() in ('false', '0', 'no')
+# 利用規約に出す運営者の名前（空なら「このサイトの運営者」とだけ書く）
+OMOIDE_OPERATOR_NAME = os.getenv('OMOIDE_OPERATOR_NAME', '')
+
 # ---- 思い出アルバム: 本番用の設定（すべて環境変数 / .env から） ----
 PORTAL_NAME = os.getenv('PORTAL_NAME', PORTAL_NAME)
 

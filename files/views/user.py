@@ -41,7 +41,7 @@ class UserActions(APIView):
                     .order_by("-mediaactions__action_date")
                 )
             if not is_mediacms_editor(request.user):
-                accessible = Q(state__in=["public", "unlisted"])
+                accessible = Q(state__in=["public", "unlisted"], is_reviewed=True)
                 if request.user.is_authenticated:
                     accessible |= Q(user=request.user) | Q(permissions__user=request.user)
                     if getattr(settings, "USE_RBAC", False):

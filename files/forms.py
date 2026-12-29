@@ -114,7 +114,11 @@ class MediaMetadataForm(forms.ModelForm):
             return image
 
     def save(self, *args, **kwargs):
-        data = self.cleaned_data  # noqa
+        # omoide: 承認後に差し替えたポスター画像は、もう一度確認を受ける
+        from omoide.review import skips_review
+
+        if self.cleaned_data.get("uploaded_poster") and "uploaded_poster" in self.changed_data and not skips_review(self.user):
+            self.instance.is_reviewed = False
 
         media = super(MediaMetadataForm, self).save(*args, **kwargs)
         return media

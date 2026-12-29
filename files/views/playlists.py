@@ -100,7 +100,7 @@ class PlaylistDetail(APIView):
         if is_mediacms_editor(request.user):
             playlist_media = base_qs
         else:
-            accessible = Q(media__state__in=["public", "unlisted"])
+            accessible = Q(media__state__in=["public", "unlisted"], media__is_reviewed=True)
             if request.user.is_authenticated:
                 accessible |= Q(media__user=request.user) | Q(media__permissions__user=request.user)
                 if getattr(settings, 'USE_RBAC', False):
@@ -156,7 +156,7 @@ class PlaylistDetail(APIView):
             media = Media.objects.filter(friendly_token=media_friendly_token).first()
             if media:
                 if action == "add":
-                    if media.state == "private" and not (request.user.has_member_access_to_media(media) or is_mediacms_editor(request.user)):
+                    if media.access_state == "private" and not (request.user.has_member_access_to_media(media) or is_mediacms_editor(request.user)):
                         return Response({"detail": "media is not valid"}, status=status.HTTP_400_BAD_REQUEST)
                     media_in_playlist = PlaylistMedia.objects.filter(playlist=playlist).count()
                     if media_in_playlist >= settings.MAX_MEDIA_PER_PLAYLIST:

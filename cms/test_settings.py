@@ -26,3 +26,6 @@ FFMPEG_DEFAULT_PRESET = "ultrafast"
 # omoide: MediaCMS 本体のテストは「アップロードしたファイルがそのまま残る」前提なので、
 # メタデータの削除は止めておく。削除の動作は tests/omoide/ で、この設定を上書きして確かめる。
 OMOIDE_STRIP_METADATA = False
+
+# omoide: 本体のテストは「投稿はすぐ公開される」前提。承認制の動作は tests/omoide/ で確かめる。
+MEDIA_IS_REVIEWED = True

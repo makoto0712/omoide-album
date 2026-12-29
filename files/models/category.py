@@ -107,7 +107,7 @@ class Category(models.Model):
 
         if self.media_count:
             # Optimize: Use first() directly instead of exists() + first() (saves one query)
-            media = Media.objects.filter(category=self, state="public").order_by("-views").first()
+            media = Media.objects.filter(category=self, state="public", is_reviewed=True).order_by("-views").first()
             if media:
                 return media.thumbnail_url
 
@@ -170,7 +170,7 @@ class Tag(models.Model):
     def thumbnail_url(self):
         if self.listings_thumbnail:
             return self.listings_thumbnail
-        media = Media.objects.filter(tags=self, state="public").order_by("-views").first()
+        media = Media.objects.filter(tags=self, state="public", is_reviewed=True).order_by("-views").first()
         if media:
             return media.thumbnail_url
 

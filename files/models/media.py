@@ -280,6 +280,7 @@ class Media(models.Model):
         self.__original_allow_whisper_transcribe = self.allow_whisper_transcribe
         self.__original_allow_whisper_transcribe_and_translate = self.allow_whisper_transcribe_and_translate
         self.__original_state = self.__dict__.get("state")
+        self.__original_is_reviewed = self.__dict__.get("is_reviewed")
         self.__original_user_id = self.__dict__.get("user_id")
 
     def save(self, *args, **kwargs):
@@ -341,6 +342,12 @@ class Media(models.Model):
 
             self.state = helpers.get_default_state(user=self.user)
 
+            # omoide: 承認制のとき、管理者・編集者の投稿は確認を省く
+            from omoide.review import skips_review
+
+            if not settings.MEDIA_IS_REVIEWED and skips_review(self.user):
+                self.is_reviewed = True
+
         # condition to appear on listings
         if self.state == "public" and self.encoding_status == "success" and self.is_reviewed is True:
             self.listable = True
@@ -349,8 +356,9 @@ class Media(models.Model):
 
         super(Media, self).save(*args, **kwargs)
 
-        if self.state != self.__original_state or self.user_id != self.__original_user_id:
+        if self.state != self.__original_state or self.user_id != self.__original_user_id or self.is_reviewed != self.__original_is_reviewed:
             self.__original_state = self.state
+            self.__original_is_reviewed = self.is_reviewed
             self.__original_user_id = self.user_id
             state_cache_key = media_state_cache_key(self.uid.hex)
             transaction.on_commit(lambda: cache.delete(state_cache_key))
@@ -658,6 +666,11 @@ class Media(models.Model):
                 )
 
         return True
+
+    @property
+    def access_state(self):
+        """omoide: 見てよい人を決めるときの状態。管理者の確認が済むまでは、非公開と同じ扱いにする"""
+        return self.state if self.is_reviewed else "private"
 
     def load_stored_listing_fields(self):
         stored = Media.objects.filter(pk=self.pk).values("state", "is_reviewed").first() or {}
@@ -1104,7 +1117,9 @@ def media_save(sender, instance, created, **kwargs):
         from ..methods import notify_users
 
         instance.media_init()
-        if not getattr(instance, "_skip_admin_notification", False):
+        from omoide.review import should_notify
+
+        if not getattr(instance, "_skip_admin_notification", False) and should_notify(instance):
             notify_users(friendly_token=instance.friendly_token, action="media_added")
 
     if instance.category.all():

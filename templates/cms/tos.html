@@ -1,46 +1,85 @@
 {% extends "base.html" %}
 
-{% block headtitle %}Terms - {{PORTAL_NAME}}{% endblock headtitle %}
+{% block headtitle %}利用規約 - {{PORTAL_NAME}}{% endblock headtitle %}
 
 {% block headermeta %}
-
-<meta property="og:title" content="Terms - {{PORTAL_NAME}}">
+<meta property="og:title" content="利用規約 - {{PORTAL_NAME}}">
 <meta property="og:type" content="website">
 <meta property="og:description" content="">
-
 <meta name="twitter:card" content="summary">
-
-<script type="application/ld+json">
-{
-	"@context": "https://schema.org",
-	"@type": "BreadcrumbList",
-	"itemListElement": [{
-		"@type": "ListItem",
-		"position": 1,
-        "name": "{{PORTAL_NAME}}",
-        "item": {
-            "@type": "WebPage",
-            "@id": "{{FRONTEND_HOST}}"
-        }
-    },
-    {
-    	"@type": "ListItem",
-        "position": 2,
-        "name": "Terms",
-        "item": {
-            "@type": "WebPage",
-            "@id": "{{FRONTEND_HOST}}/terms"
-        }
-    }]
-}
-</script>
-
 {% endblock headermeta %}
 
+{% block topimports %}{% include "omoide/_document_style.html" %}{% endblock topimports %}
+
 {% block innercontent %}
-<div class="custom-page-wrapper">
-	<h2>Terms</h2>
-	<hr/>
-	<p>Terms of service</p>
+<div class="omoide-doc">
+  <h1>利用規約</h1>
+  <p>この規約は、{% if omoide_operator_name %}{{ omoide_operator_name }}（以下「運営者」）{% else %}このサイトの運営者（以下「運営者」）{% endif %}が運営する{{PORTAL_NAME}}（以下「このサイト」）を使うときの約束です。会員登録をした人と投稿した人は、この規約と<a href="/rules">投稿ルール</a>に同意したものとします。</p>
+
+  <h2>1. このサイトについて</h2>
+  <p>このサイトは、地域のイベントなどの写真と動画を、利用者が投稿して共有する場所です。公開された投稿は、会員登録をしなくても、だれでも見られます。</p>
+
+  <h2>2. 会員登録</h2>
+  <ul>
+    <li>投稿するには、会員登録が必要です。登録には、使えるメールアドレスを使ってください。</li>
+    <li>18歳未満の人は、保護者の同意を得てから登録してください。</li>
+    <li>パスワードは自分で管理し、ほかの人に使わせないでください。</li>
+  </ul>
+
+  <h2>3. 投稿の公開</h2>
+  <ul>
+    {% if omoide_review_required %}<li>投稿は、運営者が確認してから公開します。公開しない場合、その理由をお知らせしないことがあります。</li>{% endif %}
+    <li>写真や動画に記録された撮影場所と撮影日時は、正確なまま公開します。ダウンロードできるファイルからは、位置情報などの記録を取り除きます。</li>
+    <li>公開された投稿は、ほかのサイトへの埋め込みや、このサイトと連携するサービスを通じて表示されることがあります。</li>
+  </ul>
+
+  <h2>4. 投稿の権利</h2>
+  <ul>
+    <li>投稿した写真や動画の著作権は、投稿した人など、もとの権利者のものです。運営者に移ることはありません。</li>
+    <li>投稿した人は、運営者がその投稿を、このサイトと連携するサービスで無料で表示、配信することと、そのために必要な複製や形式・大きさの変換をすることを認めるものとします。</li>
+    <li>投稿した人は、著作権、写っている人の肖像やプライバシーについて、必要な許可を得ていることを約束するものとします。</li>
+    <li>ほかの人の投稿を、私的な利用などの法律で認められた範囲をこえて使うときは、投稿した人の許可を得てください。</li>
+  </ul>
+
+  <h2>5. してはいけないこと</h2>
+  <ul>
+    <li>法律に反すること、またはそれを助けること</li>
+    <li>ほかの人の著作権、肖像、プライバシー、名誉などを侵すこと</li>
+    <li>差別、いやがらせ、暴力的または性的な内容を投稿すること</li>
+    <li>ほかの人になりすますこと</li>
+    <li>宣伝や勧誘だけを目的に使うこと</li>
+    <li>このサイトに大きな負担をかけることや、不正に入り込もうとすること</li>
+  </ul>
+
+  <h2>6. 投稿の削除と利用の停止</h2>
+  <ul>
+    <li>投稿した人は、自分の投稿をいつでも削除できます。</li>
+    <li>運営者は、規約や投稿ルールに合わない投稿を、公開しないこと、非公開にすること、削除することができます。違反がくり返されるときは、その人の利用を止めることがあります。</li>
+    <li>通報が一定の数に達した投稿は、自動で非公開になります。</li>
+    <li>写っている人や権利を持つ人は、<a href="/contact">お問い合わせ</a>から削除を求めることができます。</li>
+    <li>削除した投稿が、障害に備えたバックアップに、しばらく残ることがあります。</li>
+  </ul>
+
+  <h2>7. 登録情報の扱い</h2>
+  <ul>
+    <li>登録された名前とユーザー名は、投稿とともに公開されます。</li>
+    <li>メールアドレスは公開しません。ログイン、本人の確認、このサイトからのお知らせと連絡に使います。</li>
+    <li>会員をやめて登録情報を消したいときは、<a href="/contact">お問い合わせ</a>から知らせてください。</li>
+  </ul>
+
+  <h2>8. 運営者の責任</h2>
+  <ul>
+    <li>運営者は、保守や障害などのために、このサイトを止めることや、内容を変えること、終えることがあります。大切な写真や動画は、手元にも残しておいてください。</li>
+    <li>利用者どうし、または利用者とほかの人との間のもめごとは、当事者の間で解決するものとします。</li>
+    <li>このサイトの利用で生じた損害について、運営者は、故意または重い過失がある場合と、法律で責任を免れないと決められている場合を除いて、責任を負いません。</li>
+  </ul>
+
+  <h2>9. 規約の変更</h2>
+  <p>運営者は、必要があるときに、この規約と投稿ルールを変えることがあります。大切な変更は、変わる日と内容を、前もってこのサイトでお知らせします。</p>
+
+  <h2>10. 日本の法律</h2>
+  <p>この規約には、日本の法律を適用します。</p>
+
+  <p>最終更新：2026年12月29日</p>
 </div>
-{% endblock %}
+{% endblock innercontent %}
