@@ -185,6 +185,8 @@ nano .env
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | 最初の管理者のメールアドレスと、上で作ったパスワード |
 | `POSTGRES_PASSWORD` | 上で作ったデータベースのパスワード。**最初の起動より前に決める** |
 | `EMAIL_HOST` など | メール送信の設定（下の「メール送信の設定」を参照） |
+| `OMOIDE_OPERATOR_NAME` | 利用規約に出す運営者の名前（例：`○○町会`）。空なら「このサイトの運営者」とだけ書かれる |
+| `OMOIDE_REQUIRE_REVIEW` | 投稿を管理者が確認してから公開するか。既定は `True`（承認制）のままでよい |
 
 保存したら、`.env` の中身をパスワード管理ツールにも控えておきます。
 
@@ -245,6 +247,10 @@ docker compose logs acme-companion | tail -20
    - サムネイルが正しい向きで表示される
    - `/map` と `/timeline` に出てくる
    - 写真をダウンロードしたファイルに、位置情報が残っていない
+4. 承認制（`OMOIDE_REQUIRE_REVIEW=True`）を確かめる
+   - 投稿した写真は、確認するまで公開されない（一覧に出ない）
+   - 確認待ちの知らせが、`ADMIN_EMAIL` のアドレスにメールで届く。**`EMAIL_HOST` などのメール送信の設定が空だと届かない**ので、そのときは `/review` を定期的に開いて確認する
+   - `https://album.example.jp/review` で公開にすると、一覧に出るようになる
 
 ## 10. バックアップを設定する（Backblaze B2）
 
