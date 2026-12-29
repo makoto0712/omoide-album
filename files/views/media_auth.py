@@ -139,8 +139,9 @@ def _lookup_state(uid):
     cached = cache.get(state_key)
     if cached is not None:
         return cached
-    row = Media.objects.filter(uid=uid).values("state", "user_id").first()
-    value = (row["state"], row["user_id"]) if row else (None, None)
+    row = Media.objects.filter(uid=uid).values("state", "is_reviewed", "user_id").first()
+    # omoide: 管理者の確認が済むまでは、非公開と同じ扱いにする
+    value = (row["state"] if row["is_reviewed"] else "private", row["user_id"]) if row else (None, None)
     cache.set(state_key, value, _ttl())
     return value
 
@@ -212,7 +213,7 @@ def media_auth(request):
 @require_safe
 def view_pdf(request, friendly_token):
     media = get_object_or_404(Media.objects.select_related("user"), friendly_token=friendly_token, media_type="pdf")
-    if media.state == "private" and not (request.user.is_authenticated and (request.user.has_member_access_to_media(media) or is_mediacms_editor(request.user))):
+    if media.access_state == "private" and not (request.user.is_authenticated and (request.user.has_member_access_to_media(media) or is_mediacms_editor(request.user))):
         return HttpResponse(status=403)
     if not settings.SHOW_ORIGINAL_MEDIA or not media.media_file or not media.media_file.storage.exists(media.media_file.name):
         raise Http404

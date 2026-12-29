@@ -858,7 +858,7 @@ class MediaDetail(APIView):
         try:
             media = Media.objects.select_related("user").prefetch_related("encodings__profile").get(friendly_token=friendly_token)
 
-            if media.state == "private":
+            if media.access_state == "private":
                 if self.request.user.has_member_access_to_media(media) or is_mediacms_editor(self.request.user):
                     pass
                 else:
@@ -1041,7 +1041,7 @@ class MediaActions(APIView):
     def get_object(self, friendly_token):
         try:
             media = Media.objects.select_related("user").prefetch_related("encodings__profile").get(friendly_token=friendly_token)
-            if media.state == "private" and self.request.user != media.user:
+            if media.access_state == "private" and self.request.user != media.user and not is_mediacms_editor(self.request.user):
                 return Response({"detail": "media is private"}, status=status.HTTP_400_BAD_REQUEST)
             return media
         except PermissionDenied:

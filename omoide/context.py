@@ -17,4 +17,9 @@ def map_settings():
 
 def processor(request):
     """テンプレート共通の値（settings の TEMPLATES に登録）。"""
-    return {"omoide_map": map_settings()}
+    return {
+        "omoide_map": map_settings(),
+        "omoide_review_required": not settings.MEDIA_IS_REVIEWED,
+        # 利用規約に出す運営者の名前。空なら名前を出さない
+        "omoide_operator_name": getattr(settings, "OMOIDE_OPERATOR_NAME", ""),
+    }

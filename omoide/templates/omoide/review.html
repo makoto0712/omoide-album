@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load l10n %}
+{% block headtitle %}確認待ち - {{PORTAL_NAME}}{% endblock headtitle %}
+{% block topimports %}
+<style>
+.omoide-review{padding:16px 20px;font-size:14px;line-height:1.6}
+.omoide-review h1{margin:4px 0 12px;font-size:22px;line-height:1.4}
+.omoide-review p{margin:0 0 12px;font-size:inherit}
+.omoide-review a{color:#009933}
+.omoide-review .bar{position:sticky;top:var(--header-height,56px);z-index:2;display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 16px;padding:12px 16px;border:1px solid rgba(128,128,128,.35);border-radius:8px;background:var(--body-bg-color,#fff)}
+.omoide-review label{margin:0;display:flex;gap:8px;align-items:center;cursor:pointer}
+.omoide-review input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}
+.omoide-review button{margin:0;min-height:40px;padding:8px 16px;border:1px solid #007a29;border-radius:4px;background:#007a29;color:#fff;font-size:14px;cursor:pointer}
+.omoide-review button.sub{background:transparent;color:inherit;border-color:rgba(128,128,128,.6)}
+.omoide-review button:disabled{opacity:.45;cursor:default}
+.omoide-review .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.omoide-review .card{border:1px solid rgba(128,128,128,.35);border-radius:8px;overflow:hidden}
+.omoide-review .card>a{display:block;background:rgba(128,128,128,.2)}
+.omoide-review .card img{display:block;width:100%;height:160px;object-fit:contain}
+.omoide-review .body{padding:12px 16px}
+.omoide-review .body label{align-items:flex-start;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.omoide-review .body input{margin-top:3px}
+.omoide-review .meta{margin-top:8px;font-size:13px;opacity:.8;overflow-wrap:anywhere}
+.omoide-review .pager{display:flex;gap:16px;margin:20px 0}
+</style>
+{% endblock topimports %}
+{% block innercontent %}
+<div class="omoide-review">
+  <h1>確認待ち（{{ page.paginator.count }}件）</h1>
+  {% if page.paginator.count %}
+  <p>写真を押すと、投稿のページが別のタブで開きます。「見送る」を選んだ投稿は、投稿した人と運営者だけが見られる状態で残ります。</p>
+  <form method="post" action="/review">
+    {% csrf_token %}
+    <div class="bar">
+      <label><input type="checkbox" id="omoide-all"> このページをすべて選ぶ</label>
+      <button type="submit" name="action" value="approve">選んだ投稿を公開する</button>
+      <button type="submit" name="action" value="decline" class="sub">選んだ投稿を見送る</button>
+    </div>
+    <div class="grid">
+      {% for m in page %}
+      <div class="card">
+        <a href="{{ m.get_absolute_url }}" target="_blank"><img src="{{ m.thumbnail_url|default:'' }}" alt="{{ m.title }}" loading="lazy"></a>
+        <div class="body">
+          <label><input type="checkbox" name="media" value="{{ m.friendly_token }}"> {{ m.title }}</label>
+          <div class="meta">
+            {% if m.media_type == "video" %}動画{% if m.encoding_status != "success" %}（変換中）{% endif %}{% else %}写真{% endif %} ・ {{ m.user.name|default:m.user.username }} ・ {{ m.add_date|date:"n月j日 H:i" }} 投稿
+            {% for c in m.category.all %}<br>イベント：{{ c.title }}{% endfor %}
+            {% if m.omoide_location.has_position %}<br><a href="https://www.openstreetmap.org/?mlat={{ m.omoide_location.latitude|unlocalize }}&mlon={{ m.omoide_location.longitude|unlocalize }}#map=17/{{ m.omoide_location.latitude|unlocalize }}/{{ m.omoide_location.longitude|unlocalize }}" target="_blank" rel="noopener">撮影場所を地図で見る</a>{% endif %}
+            {% if m.description %}<br>{{ m.description|striptags|truncatechars:120 }}{% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </form>
+  <div class="pager">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">← 前へ</a>{% endif %}
+    <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">次へ →</a>{% endif %}
+  </div>
+  <script>
+  (function () {
+    const all = document.getElementById('omoide-all');
+    const boxes = [...document.querySelectorAll('.omoide-review input[name=media]')];
+    const buttons = document.querySelectorAll('.omoide-review .bar button');
+    function update() {
+      const n = boxes.filter(b => b.checked).length;
+      buttons.forEach(b => { b.disabled = !n; });
+      all.checked = n === boxes.length;
+    }
+    all.addEventListener('change', () => { boxes.forEach(b => { b.checked = all.checked; }); update(); });
+    boxes.forEach(b => b.addEventListener('change', update));
+    window.addEventListener('pageshow', update);
+    update();
+  })();
+  </script>
+  {% else %}
+  <p>確認待ちの投稿はありません。</p>
+  {% endif %}
+</div>
+{% endblock innercontent %}

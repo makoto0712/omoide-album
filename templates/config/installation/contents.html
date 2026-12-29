@@ -1,16 +1,12 @@
 MediaCMS.contents = {
     sidebar: {
+        mainMenuExtraItems: [
+            { text: "撮影マップ", link: "/map", icon: 'map' },
+            { text: "タイムライン", link: "/timeline", icon: 'timeline' },
+            { text: "投稿ルール", link: "/rules", icon: 'rule' },{% if IS_MEDIACMS_EDITOR %}
+            { text: "確認待ち", link: "/review", icon: 'fact_check' },{% endif %}
+        ],
         navMenuItems: [{
-                text: "撮影マップ",
-                link: "/map",
-                icon: 'map',
-            },
-            {
-                text: "タイムライン",
-                link: "/timeline",
-                icon: 'timeline',
-            },
-            {
                 text: "About",
                 link: "/about",
                 icon: 'contact_support',
@@ -30,7 +26,7 @@ MediaCMS.contents = {
         footer: {% if SIDEBAR_FOOTER_TEXT %}'{{ SIDEBAR_FOOTER_TEXT|escapejs }}'{% else %}'Powered by <a href="//mediacms.io" title="mediacms.io" target="_blank">mediacms.io</a>'{% endif %},
     },
     uploader: {
-        belowUploadArea: "{{PRE_UPLOAD_MEDIA_MESSAGE}}",
+        belowUploadArea: '{% include "omoide/_upload_note.html" %}' + "{{PRE_UPLOAD_MEDIA_MESSAGE}}",
         postUploadMessage: "{{POST_UPLOAD_AUTHOR_MESSAGE_UNLISTED_NO_COMMENTARY}}",
     },
 };

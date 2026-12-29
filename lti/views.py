@@ -718,7 +718,7 @@ class EmbedMediaLTIView(View):
         media = get_object_or_404(Media, friendly_token=friendly_token)
 
         lti_session = validate_lti_session(request)
-        if media.state in ["public", "unlisted"]:
+        if media.access_state in ["public", "unlisted"]:
             can_view = True
         else:
             can_view = False

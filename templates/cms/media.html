@@ -135,6 +135,7 @@
 {% block content %}
     {% if is_media_allowed_type %}
 
+        {% include "omoide/_pending.html" %}
         <div id="page-media"></div>
     {% else %}
         <div class="user-action-form-wrap">

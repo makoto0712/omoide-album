@@ -218,7 +218,12 @@ Media becomes private if it gets reported %s times\n
             d["to"] = [media.user.email]
             notify_items.append(d)
 
-    if action == "media_added" and media:
+    if action == "media_added" and media and not media.is_reviewed:
+        # omoide: 承認制のときの知らせ
+        from omoide.review import mails
+
+        notify_items.extend(mails(media, media_url))
+    elif action == "media_added" and media:
         if settings.ADMINS_NOTIFICATIONS.get("MEDIA_ADDED", False):
             title = f"[{settings.PORTAL_NAME}] - Media was added"
             msg = """

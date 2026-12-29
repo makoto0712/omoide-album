@@ -124,7 +124,7 @@ class SelectMediaView(View):
     def can_select(user, media):
         # Embedding into a course grants course members viewer access to shared
         # media, so only allow selecting media the user can already reach.
-        if media.state in ("public", "unlisted"):
+        if media.access_state in ("public", "unlisted"):
             return True
         return is_mediacms_editor(user) or user.has_member_access_to_media(media)
 

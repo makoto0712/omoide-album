@@ -1,0 +1,11 @@
+{% if media_object and not media_object.is_reviewed and media_object.state != "private" %}
+<style>
+.omoide-pending{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;margin:16px 24px;padding:12px 16px;border:1px solid #d9a400;border-radius:8px;background:#fff8e1;color:#333;font-size:14px;line-height:1.6}
+.omoide-pending p{flex:1 1 280px;margin:0;font-size:inherit}
+.omoide-pending a{color:#007a29}
+</style>
+<div class="omoide-pending" role="status">
+  <p><strong>確認待ちです。</strong>運営者が確認してから公開します。それまでは、投稿者と運営者だけが見られます。</p>
+  {% if IS_MEDIACMS_EDITOR %}<a href="/review">確認待ちの一覧を開く</a>{% endif %}
+</div>
+{% endif %}

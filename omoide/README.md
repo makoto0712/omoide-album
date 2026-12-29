@@ -7,6 +7,8 @@ MediaCMS に追加した機能の説明です。
 1. 撮影場所（GPS）と撮影日時をデータベースに保存し、元ファイルからはメタデータを削除する
 2. 撮影マップ（`/map`）、タイムライン（`/timeline`）、各投稿ページへの撮影日時と地図の表示
 3. 外部サービス（マイクロサービス）向けに、読み取り専用の公開 API を提供する
+4. 承認制：投稿は、管理者が確認してから公開する（`/review`）
+5. 利用規約（`/tos`）と投稿ルール（`/rules`）
 
 ## 1. 撮影場所・日時の保存とメタデータの削除
 
@@ -52,7 +54,7 @@ MediaCMS に追加した機能の説明です。
 | `/timeline` | 撮影日時の順に、日付ごとに並べます。イベント、期間、並び順で絞り込めます。撮影日時が無い投稿は、投稿日時で代用して表示します。 |
 | 各投稿ページ | タイトルの下に、撮影日時、その日のタイムラインへのリンク、撮影場所の小さな地図を表示します。 |
 
-サイドメニューに「撮影マップ」と「タイムライン」を追加しています（`templates/config/installation/contents.html`）。
+サイドメニューに「撮影マップ」「タイムライン」「投稿ルール」と、管理者・編集者だけに出る「確認待ち」を追加しています（`templates/config/installation/contents.html` の `mainMenuExtraItems`。同じファイルの `navMenuItems` は、今の画面では使われません）。
 
 地図の部品（Leaflet 1.9.4）は `omoide/static/omoide/leaflet/` に同梱しています。背景の地図は、標準では OpenStreetMap のタイルを使います。アクセスが多くなったら、利用規約に沿って有料のタイル配信や自前の配信に切り替えてください。
 
@@ -144,6 +146,25 @@ results.forEach(m => console.log(m.title, m.thumbnail_url, m.embed_html));
 
 書き込みには MediaCMS 標準の API（`/api/v1/media` など。仕様は `/swagger/` で確認できます）を使います。認証はトークンで行い、管理画面でサービス専用のユーザーを作ってトークンを発行してください。リクエストには `Authorization: Token <トークン>` ヘッダーを付けます。
 
+## 4. 承認制（確認してから公開）
+
+- 新しい投稿は「確認待ち」になり、投稿した人・その人が共有した相手・管理者と編集者だけが見られます。ほかの人には、ページのアドレスを知っていても、投稿のページ・ファイル・API・コメント・プレイリストのどれからも見えません（非公開の投稿と同じ扱い）。
+- 管理者・編集者は、サイドメニューの「確認待ち」（`/review`）で、投稿を選んで「公開する」か「見送る」を押します。見送った投稿は非公開になります。投稿した人が公開に戻すと、また確認待ちになります。
+- 管理者・編集者の投稿は、確認を省いてすぐ公開します。
+- 公開したあとに投稿した人がサムネイル画像を差し替えると、確認待ちに戻ります。**題名・説明文・字幕の変更とコメントは、確認の対象外**です。
+- 確認待ちの投稿が来ると、`ADMIN_EMAIL_LIST` にメールで知らせます。同じ人が続けて投稿したときは、1時間以内に投稿された確認待ちが残っている間、2件目からは送りません。
+
+| 環境変数（`.env`） | 既定値 | 内容 |
+|---|---|---|
+| `OMOIDE_REQUIRE_REVIEW` | `True` | `False` にすると、投稿をすぐ公開する |
+| `OMOIDE_OPERATOR_NAME` | 空 | 利用規約に出す運営者の名前。空なら「このサイトの運営者」とだけ書く |
+
+設定を切り替えても、すでにある投稿の状態は変わりません。
+
+## 5. 利用規約と投稿ルール
+
+文面は `templates/cms/tos.html`（利用規約）と `omoide/templates/omoide/rules.html`（投稿ルール）にあります。会員登録の画面と投稿の画面からリンクしています。文面を変えたら、利用規約の「最終更新」の日付も直してください。
+
 ## Docker イメージ
 
 HEIC を読み込むため、公式イメージに `pillow-heif` を追加したイメージ（`omoide-album/mediacms:latest`）を使います。`docker-compose.yaml` の各サービスはこのイメージを参照しています。最初の起動前と、公式イメージを更新したときに作り直してください。
@@ -174,11 +195,16 @@ docker compose up -d
 - `files/models/media.py`：`media_init()` から `omoide.hooks.prepare_original()` を呼ぶ処理を追加。`slideshow_items` の拡大表示 URL を `omoide.imaging.display_url()` に変更
 - `Dockerfile.omoide`（新規）と `docker-compose.yaml`：pillow-heif 入りのイメージを使う
 - `deploy/docker/supervisord/supervisord-celery_short.conf` と `supervisord-celery_long.conf`：並列数を環境変数（`OMOIDE_CELERY_*`）で決める
-- `templates/cms/media.html`：`{% include "omoide/media_location.html" %}` を追加
-- `templates/config/installation/contents.html`：サイドメニューに2項目を追加
-- `deploy/docker/local_settings.py`：`TIME_ZONE` を `Asia/Tokyo` に設定
+- `templates/cms/media.html`：`omoide/media_location.html` と `omoide/_pending.html` の include を追加
+- `templates/config/installation/contents.html`：サイドメニューの項目と、投稿画面の説明文を追加
+- 承認制のため、見てよい人の判定に `Media.access_state`（確認前は `private`）と `is_reviewed` を使うよう変更：`files/models/media.py`、`files/models/category.py`、`files/views/`（`pages.py`、`media.py`、`media_auth.py`、`playlists.py`、`comments.py`、`user.py`）、`cms/permissions.py`、`lti/deep_linking.py`、`lti/views.py`
+- `files/forms.py`：サムネイル画像を差し替えたら確認待ちに戻す
+- `files/methods.py`：確認待ちの投稿があったときのメール
+- `templates/cms/tos.html`：利用規約の文面に差し替え
+- `templates/account/signup.html`：利用規約と投稿ルールへのリンクを追加
+- `deploy/docker/local_settings.py`：`TIME_ZONE` を `Asia/Tokyo` に設定。`MEDIA_IS_REVIEWED` と `OMOIDE_OPERATOR_NAME` を環境変数から読む
 - `cms/dev_settings.py`：開発・テスト用の `INSTALLED_APPS` にも `omoide.apps.OmoideConfig` を追加（この一覧は `settings.py` とは別に書かれている）
-- `cms/test_settings.py`：本体のテスト用に `OMOIDE_STRIP_METADATA = False`（本体のテストは、アップロードしたファイルがそのまま残る前提のため）
+- `cms/test_settings.py`：本体のテスト用に `OMOIDE_STRIP_METADATA = False`（本体のテストは、アップロードしたファイルがそのまま残る前提のため）と `MEDIA_IS_REVIEWED = True`
 - `tests/admin/test_admin_smoke.py`：管理画面のテストに「撮影場所・日時」のデータを1件追加
 - `.github/workflows/`（`ci.yml`、`semantic-release.yaml`、`docker-build-push.yml`）：元の MediaCMS のリリースと Docker Hub への公開は、`mediacms-io/mediacms` のときだけ動かす
 

@@ -66,7 +66,7 @@ class IsUserOrEditor(permissions.BasePermission):
 class IsMediaContributorOrEditor(permissions.BasePermission):
     def has_object_permission(self, request, view, obj):
         if request.method in permissions.SAFE_METHODS:
-            if obj.state != "private":
+            if obj.access_state != "private":
                 return True
             return request.user.is_authenticated and (request.user.has_member_access_to_media(obj) or is_mediacms_editor(request.user))
         if request.user.is_superuser or is_mediacms_editor(request.user):
