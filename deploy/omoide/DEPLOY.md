@@ -248,6 +248,7 @@ docker compose logs acme-companion | tail -20
    - `/map` と `/timeline` に出てくる
    - 写真をダウンロードしたファイルに、位置情報が残っていない
 4. 承認制（`OMOIDE_REQUIRE_REVIEW=True`）を確かめる
+   - 管理者・編集者の投稿は確認を省いてすぐ公開されるので、**一般の会員のアカウント**で投稿して試す
    - 投稿した写真は、確認するまで公開されない（一覧に出ない）
    - 確認待ちの知らせが、`ADMIN_EMAIL` のアドレスにメールで届く。**`EMAIL_HOST` などのメール送信の設定が空だと届かない**ので、そのときは `/review` を定期的に開いて確認する
    - `https://album.example.jp/review` で公開にすると、一覧に出るようになる
